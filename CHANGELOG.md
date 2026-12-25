@@ -71,3 +71,8 @@
 - Show a direct PDF download link as soon as the server finishes rendering. Keep the existing chunked download available.
 - Offer a direct JPEG preview link and use a native image when the preview browser accepts it, with the canvas display as a fallback.
 - Render live navigation at the same raster width as the preloaded map so labels and line weights remain consistent on phones.
+
+## 2026-12-25 — Inline print image and early PDF link
+
+- Display the working native print-image URL in the preview layout, with canvas fallback. Both surfaces support dragging the print centre.
+- Show the direct PDF download link as soon as the job starts. Opening it while the PDF renders displays a short waiting page that refreshes automatically.
