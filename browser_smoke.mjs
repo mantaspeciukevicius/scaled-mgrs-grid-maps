@@ -49,6 +49,23 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     await ready();
     assert(el('base').value==='osm','OSM is the active base');
     assert(el('preview').naturalWidth>0,'Missing preview');
+    if (${process.argv.includes('--geoportal')}) {
+        for(const id of ['aerial','aerial2','topo','detail']){
+            const option=[...el('base').options].find(item=>item.value===id);
+            assert(option && !option.disabled,id+' base is unavailable');
+        }
+        el('lat').value='55.265';
+        el('lon').value='25.775';
+        el('style').value='hybrid';
+        el('style').dispatchEvent(new Event('change'));
+        await ready();
+        assert(el('base').value==='aerial','Hybrid preset did not select ORT10LT');
+        for(const id of ['roads','tracks','names']){
+            const overlay=document.querySelector('#overlays input[value='+id+']');
+            assert(overlay?.checked,id+' hybrid overlay is unchecked');
+        }
+        return 'PASS Geoportal base availability and Labanoras aerial hybrid preview';
+    }
     if (${process.argv.includes('--grpk')}) {
         const source = [...el('base').options].find(option=>option.value==='grpk_local');
         assert(source && !source.disabled,'Local GRPK source is unavailable');
@@ -115,6 +132,8 @@ if(check.exceptionDetails || errors.length) {
 } else {
     console.log(check.result.value);
     const screenshot=await command('Page.captureScreenshot',{format:'png'});
-    (await import('node:fs')).writeFileSync(process.argv.includes('--grpk')?'validation/browser-grpk.png':'validation/browser.png',Buffer.from(screenshot.data,'base64'));
+    const screenshotPath=process.argv.includes('--geoportal')?'validation/geoportal/browser.png':
+        process.argv.includes('--grpk')?'validation/browser-grpk.png':'validation/browser.png';
+    (await import('node:fs')).writeFileSync(screenshotPath,Buffer.from(screenshot.data,'base64'));
     ws.close();
 }
