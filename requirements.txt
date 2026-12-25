@@ -12,3 +12,5 @@ contourpy
 fastapi
 uvicorn
 httpx
+
+openlocationcode==1.0.1

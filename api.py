@@ -10,6 +10,7 @@ from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from render import geometry,mosaic,pdf,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
 from compose_map import compose
 from mgrs_lt import encode,decode
+from plus_codes import decode_plus_code
 app=FastAPI(title='Map Print Studio',version='0.17.0')
 lock=threading.BoundedSemaphore(1)
 logger=logging.getLogger('uvicorn.error')
@@ -218,6 +219,26 @@ def viewport(s:View,request:Request):
     finally:lock.release()
 
 # Read-only browser routes for preview transports that decline POST.
+class PlusCodeLookup(Coordinate):
+    text:str=Field(max_length=180)
+
+
+@app.get('/coordinates/plus-code',include_in_schema=False)
+def plus_code_get(settings:str=Query(max_length=4096)):
+    lookup=parse_settings(PlusCodeLookup,settings)
+    groups=config().get('vector_groups',{})
+    places=next((group for group in groups.get('osm',[])
+                 if group.get('layer')=='gis_osm_places_free'),None)
+    try:
+        result=decode_plus_code(lookup.text,(lookup.lat,lookup.lon),places)
+        Coordinate(lat=result['lat'],lon=result['lon'])
+        return result
+    except ValidationError as error:
+        raise HTTPException(422,'This Plus Code is outside the supported map area.') from error
+    except ValueError as error:
+        raise HTTPException(422,str(error)) from error
+
+
 @app.get('/sheet',include_in_schema=False)
 def sheet_get(settings:str=Query(max_length=4096)):
     return sheet(parse_settings(Sheet,settings))
@@ -299,7 +320,8 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
 
 
 @app.get('/map-render/result/{job_id}',include_in_schema=False)
-def render_result(job_id:str,part:int|None=Query(default=None,ge=0)):
+@app.get('/map-render/result/{job_id}/poll/{poll}',include_in_schema=False)
+def render_result(job_id:str,part:int|None=Query(default=None,ge=0),poll:int|None=None):
     if len(job_id)!=12 or any(char not in '0123456789abcdef' for char in job_id):
         raise HTTPException(404,'Map job not found')
     with jobs_lock:
@@ -312,6 +334,9 @@ def render_result(job_id:str,part:int|None=Query(default=None,ge=0)):
             return JSONResponse({'detail':job['detail'],'job':job_id},status_code=job['status'],
                                 headers={'Cache-Control':'no-store'})
         else:
+            if part is None and not job.get('observed'):
+                job['observed']=True
+                logger.info('map result served id=%s',job_id)
             body=job['body']
             parts=(len(body)+CHUNK_SIZE-1)//CHUNK_SIZE
             if part is None:

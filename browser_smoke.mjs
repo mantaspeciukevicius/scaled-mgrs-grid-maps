@@ -4,6 +4,7 @@ const upstream = process.argv[2] || 'http://127.0.0.1:8769';
 const allSources = process.argv.includes('--all-sources');
 const restricted = allSources || process.argv.includes('--restricted-preview');
 const requestsThroughProxy = [];
+const pendingResponses = new Map();
 let base = upstream;
 let proxy;
 if (restricted) {
@@ -21,7 +22,23 @@ if (restricted) {
             response.end('Blocked');
             return;
         }
+        if(!target.searchParams.has('part') && pendingResponses.has(target.pathname)){
+            response.writeHead(200,{'content-type':'application/json'});
+            response.end(pendingResponses.get(target.pathname));
+            return;
+        }
         const forwarded=http.get(target, incoming => {
+            if(target.pathname.startsWith('/map-render/result/') && !target.searchParams.has('part')){
+                const chunks=[];
+                incoming.on('data',chunk=>chunks.push(chunk));
+                incoming.on('end',()=>{
+                    const body=Buffer.concat(chunks);
+                    if(body.toString()==='{"state":"pending"}')pendingResponses.set(target.pathname,body);
+                    response.writeHead(incoming.statusCode,incoming.headers);
+                    response.end(body);
+                });
+                return;
+            }
             response.writeHead(incoming.statusCode,{
                 ...incoming.headers,
                 'content-security-policy':"img-src 'self'",
@@ -122,6 +139,12 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
             el('sourcechecks').scrollIntoView();
             return reports;
         }
+        el('pluscode').value='P56Q+XMP Vilnius, Vilnius City Municipality';
+        el('searchplus').click();
+        await ready();
+        assert(Math.abs(Number(el('lat').value)-54.712454)<.00003,'Wrong Plus Code latitude');
+        assert(Math.abs(Number(el('lon').value)-25.189188)<.00003,'Wrong Plus Code longitude');
+        assert(el('summary').textContent.includes('Plus Code'),'Missing Plus Code confirmation');
         el('settings').requestSubmit();
         await ready();
         assert(!el('preview').hidden && pixels(el('preview'))>30,'Print preview has no geographic pixels');
@@ -144,7 +167,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         assert(download,'PDF download did not start');
         assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
         el('preview').scrollIntoView();
-        return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, rendered print preview, source-specific HTTP 403 and PDF';
+        return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, pasted Plus Code, print preview, source-specific HTTP 403 and PDF';
     }
     assert(el('base').value==='osm','OSM is the active base');
     el('settings').requestSubmit();

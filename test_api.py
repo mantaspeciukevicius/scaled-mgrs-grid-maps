@@ -1,4 +1,4 @@
-import base64,os,time,unittest
+import base64,json,os,time,unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from api import app
@@ -49,5 +49,14 @@ class API(unittest.TestCase):
                  for part in range(result.json()['parts']))
   self.assertTrue(image.startswith(b'\x89PNG'))
   self.assertEqual(self.c.get(f'/map-render/result/{job}',params={'part':100000}).status_code,416)
+ def test_plus_codes(self):
+  args={'lat':54.6872,'lon':25.2797}
+  for code in ('9G67P56Q+XMP','p56q+xmp'):
+   response=self.c.get('/coordinates/plus-code',params={'settings':json.dumps({**args,'text':code})})
+   self.assertEqual(response.status_code,200)
+   self.assertEqual(response.json()['code'],'9G67P56Q+XMP')
+   self.assertAlmostEqual(response.json()['lat'],54.7124625)
+   self.assertAlmostEqual(response.json()['lon'],25.189203125)
+  self.assertEqual(self.c.get('/coordinates/plus-code',params={'settings':json.dumps({**args,'text':'bad'})}).status_code,422)
  def test_missing_local(self):
   with patch.dict(os.environ,{},clear=True):self.assertEqual(self.c.post('/pdf',json={'mode':'local'}).status_code,503)
