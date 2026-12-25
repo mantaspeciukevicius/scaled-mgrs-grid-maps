@@ -138,7 +138,13 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         throw Error('UI did not become ready');
     };
     await ready();
-    assert(el('viewimage').getBoundingClientRect().top < el('settings').getBoundingClientRect().top,'Navigation map is below settings');
+    const steps=[...document.querySelectorAll('#settings > .step')];
+    assert(steps.length===3&&steps.map(step=>step.getAttribute('aria-labelledby')).join()==='area-heading,style-heading,print-heading',
+        'The three workflow steps are missing or out of order');
+    assert(steps[0].contains(el('viewimage'))&&steps[1].contains(el('base'))&&steps[2].contains(el('download')),
+        'Map workflow controls are in the wrong step');
+    assert(el('base').required&&el('style').required,'Map source and print style must be required');
+    assert(getComputedStyle(document.documentElement).colorScheme==='dark','Dark mode is not active');
     assert(el('printpanel').hidden && el('style').value==='','Print preview appeared before style selection');
     assert(!el('overlays').closest('details').open,'Custom overlays should start collapsed');
     const pixels=(element)=>{

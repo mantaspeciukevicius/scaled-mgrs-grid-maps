@@ -96,3 +96,8 @@
 - Remove the legacy mode label from the browser while preserving older saved settings and API requests.
 - Offer an on-demand 300 DPI PNG next to the lightweight preview link.
 - Add local settlement lookup with accent-insensitive matching and a choice of results.
+
+## 2026-12-25 — Three-step dark interface
+
+- Group location, required map choices, and print preview and download into three numbered sections.
+- Show the current print centre in the first section and apply a dark theme to the controls and page.

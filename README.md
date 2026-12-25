@@ -9,18 +9,16 @@ Cloudflare may ask you to complete a browser check.
 
 ## Make a map
 
-1. Drag the navigation map at the top or search by Google Maps Plus Code,
-   MGRS, decimal latitude and longitude, or town name. The red outline marks the print area.
-2. Choose a **Map source**, then a compatible **Print style**. The second map
-   shows the print preview. Source selection and saved configurations have
-   separate controls. Expand **Custom overlays** for overlay choices and opacity.
-3. Choose paper, orientation and scale. The browser defaults to 1:50,000.
-   Select **Update preview** after changing the print settings. Drag the print
-   preview for small centre adjustments. It draws from a pre-rendered margin
-   while you move, then refreshes the sheet after you release.
-4. Select **Download PDF** or open the **full-size PNG** from the preview links. Print at actual size (100%) and measure the
-   calibration ruler. Each kilometre measures 20 mm at 1:50,000 or 40 mm
-   at 1:25,000.
+1. **Choose your area.** Drag the navigation map or search by town name,
+   Plus Code, MGRS, or decimal latitude and longitude. Check the displayed
+   centre and the red print rectangle.
+2. **Choose the map.** Select both a map source and a compatible print style.
+   Custom overlays and saved configurations are available in this step.
+3. **Preview and download.** Choose paper, orientation, and scale. The browser
+   defaults to 1:50,000. Drag the preview to fine-tune the centre, then download
+   the PDF or open the full-size PNG. Print the PDF at actual size (100%) and
+   measure the calibration ruler. A kilometre measures 20 mm at 1:50,000 or
+   40 mm at 1:25,000.
 
 The white PDF footer shows the **north reference** for the sheet centre. GN is grid
 north, TN is true north, and MN is magnetic north. The date beside WMM2025 is

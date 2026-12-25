@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);let busy=false,last=null,start=null,baseCatalog=[],operationController=null;
-const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:$('paper').value,landscape:$('orientation').value==='landscape',scale:Number($('scale').value),mode:$('mode').value,grid:$('grid').checked,contours:$('contours').checked,interval:Number($('interval').value),...($('base').value==='legacy'?{}:{base:$('base').value,overlays:Object.fromEntries([...document.querySelectorAll('#overlays input[type=checkbox]:checked')].map(e=>[e.value,Number($(e.value+'-opacity').value)/100]))})});
+const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:$('paper').value,landscape:$('orientation').value==='landscape',scale:Number($('scale').value),mode:$('mode').value,grid:$('grid').checked,contours:$('contours').checked,interval:Number($('interval').value),...(!$('base').value||$('base').value==='legacy'?{}:{base:$('base').value,overlays:Object.fromEntries([...document.querySelectorAll('#overlays input[type=checkbox]:checked')].map(e=>[e.value,Number($(e.value+'-opacity').value)/100]))})});
 const routeLabels={
     '/health':'Service status','/sources':'Map sources','/sheet':'Print settings',
     '/preview':'Print preview','/viewport':'Navigation map','/pdf':'PDF download',
@@ -244,10 +244,13 @@ function clearPrintImage() {
 }
 
 async function preview(p=payload()) {
-    if(!$('style').value)throw Error('Choose a print style first.');
+    if(!$('base').value)throw Error('Choose a map source in step 2.');
+    if(!$('style').value)throw Error('Choose a print style in step 2.');
     $('printpanel').hidden=false;
     const s=await paintMap($('preview'),'preview',p);
+    showCentre(p.lat,p.lon);
     last=p;
+    $('previewprompt').hidden=true;
     $('fullimage').href='#printpanel';
     $('fullimage').hidden=false;
     preparePrintDrag(s);
@@ -255,11 +258,19 @@ async function preview(p=payload()) {
     $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
-$('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();clearPrintImage();last=null;$('summary').textContent='Location changed. Update preview for this area.';});
+$('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();showCentre(p.lat,p.lon);clearPrintImage();last=null;$('summary').textContent='Location changed. Update preview for this area.';});
+function showCentre(lat,lon,name) {
+    const coordinates=`${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}`;
+    if(!name&&$('locationstatus').dataset.coordinates===coordinates)return;
+    $('locationstatus').dataset.coordinates=coordinates;
+    $('locationstatus').textContent=`Print centre: ${name?`${name} (${coordinates})`:coordinates}`;
+}
+
 async function selectLocation(result) {
     await workspace({...payload(),lat:result.lat,lon:result.lon});
     $('lat').value=result.lat;
     $('lon').value=result.lon;
+    showCentre(result.lat,result.lon,result.name||result.code);
     $('placematches').hidden=true;
     last=null;
     clearPrintImage();
@@ -329,7 +340,8 @@ $('fullimage').onclick=event=>{
 };
 
 $('download').onclick=()=>task(async()=>{
-    if(!$('style').value)throw Error('Choose a print style first.');
+    if(!$('base').value)throw Error('Choose a map source in step 2.');
+    if(!$('style').value)throw Error('Choose a print style in step 2.');
     if(!$('settings').reportValidity())return;
     $('directpdf').hidden=true;
     $('savepdf').hidden=true;
@@ -449,6 +461,7 @@ printCanvas.onpointerup=e=>{
             await preview({...previous,...location});
             $('lat').value=location.lat;
             $('lon').value=location.lon;
+            showCentre(location.lat,location.lon);
         }finally{
             dragCanvas.hidden=true;
         }
@@ -548,6 +561,7 @@ async function panView(dx,dy) {
         await workspace({...p,...centre});
         $('lat').value=centre.lat;
         $('lon').value=centre.lon;
+        showCentre(centre.lat,centre.lon);
         last=null;
         clearPrintImage();
         $('summary').textContent='Print centre moved. Select Update preview to see the new sheet.';
@@ -624,6 +638,7 @@ $('base').onchange=()=>{
     clearPrintImage();
     last=null;
     $('summary').textContent='Choose a print style for this source.';
+    $('previewprompt').textContent='Choose a print style in step 2 to update the preview.';
     updateStyles();
 };
 
