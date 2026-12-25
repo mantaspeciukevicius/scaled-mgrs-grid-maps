@@ -9,4 +9,6 @@
 - Wrapped PDF attribution in the print footer, kept the grid vector and added a live-data PDF measurement utility.
 - Added independent GEOTRANS-backed MGRS checks for 252 zone, band and precision combinations.
 - Built and started the loopback-only Compose pilot. Added the runtime `libexpat1` dependency required by the GIS wheels.
-- Recorded boundaries on verified source permissions and coverage in [DATA_SOURCES.md](DATA_SOURCES.md). Outstanding work includes official Geoportal imagery integration and print comparisons, GRPK and forest cadastre ingest, finer ground elevation, continuous tile navigation, authentication and physical printer calibration.
+- Integrated the complete CC BY 4.0 GRPK FileGDB in EPSG:3346 as an independent local base. Added selectable forest outlines, forest rides and quarter lines, and wetlands.
+- Mounted the durable dataset volume read-only and verified automatic restart. Added Chromium coverage for map controls, saved settings and PDF download.
+- Recorded boundaries on verified source permissions and coverage in [DATA_SOURCES.md](DATA_SOURCES.md). Outstanding work includes official Geoportal imagery integration and print comparisons, forest cadastre polygon ingest, finer ground elevation, continuous tile navigation, authentication and physical printer calibration.

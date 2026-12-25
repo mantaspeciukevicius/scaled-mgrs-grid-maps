@@ -74,3 +74,17 @@ combinations and checks page dimensions, both grid axes, the 100 mm ruler and
 attribution. The optional `mgrs` package runs the independent reference test, and
 `cs2cs` enables the original PROJ CLI comparison. The PDF measurements are
 digital. On paper use actual size and measure the printed ruler.
+
+To add the downloaded GRPK FileGDB after extracting it under the dataset mount,
+merge its verified layer definitions into the local configuration:
+
+```bash
+python configure_grpk.py /srv/storage/map-data/grpk/GRPK_Open_GDB/GRPK.gdb   config.with-grpk.json --config config.local.json   --runtime-path /data/grpk/GRPK_Open_GDB/GRPK.gdb
+```
+
+Set `MAP_CONFIG_FILE=./config.with-grpk.json` and
+`MAP_DATA=/srv/storage/map-data` for the shared read-only dataset mount.
+Use `python validate_local_print.py --base grpk_local --sample --out validation/grpk-maps`
+to compare one official vector sheet for each pilot locale. The GRPK forest ride
+overlay includes quarter-line and clearing centrelines. The Forest Cadastre
+compartment polygons require their own dataset.

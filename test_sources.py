@@ -14,3 +14,17 @@ class Sources(unittest.TestCase):
   g=(0,0,0,0,32635,(0,0,1,1),2,2)
   with patch('api.config',return_value={'vector_groups':{'osm':[{}]},'attribution':'OSM'}),patch('datasets.draw_vectors',return_value=Image.new('RGBA',(2,2),(0,0,0,255))):
    im,a=custom_image(Sheet(base='blank',overlays={'osm':.5}),g);self.assertEqual(im.getpixel((0,0)),(122,121,116));self.assertEqual(a,'OSM')
+
+ def test_local_grpk_base(self):
+  config={'vector_groups':{'grpk':[{}]},'attribution':'fallback',
+          'group_attribution':{'grpk':'GRPK CC BY 4.0'}}
+  raster=Image.new('RGBA',(2,2),(80,120,40,255))
+  geometry=(0,0,0,0,32635,(0,0,1,1),2,2)
+  with patch('api.config',return_value=config),patch('datasets.draw_vectors',return_value=raster) as draw:
+   outputs=TestClient(app).get('/sources').json()
+   self.assertTrue(next(x for x in outputs['bases'] if x['id']=='grpk_local')['available'])
+   self.assertFalse(next(x for x in outputs['bases'] if x['id']=='detail')['available'])
+   image,credit=custom_image(Sheet(base='grpk_local',overlays={'grpk':.5}),geometry)
+   self.assertEqual(image.getpixel((0,0)),(80,120,40))
+   self.assertEqual(credit,'GRPK CC BY 4.0')
+   draw.assert_called_once()

@@ -10,6 +10,9 @@ from compose_map import compose
 from mgrs_lt import encode,decode
 app=FastAPI(title='Map Print Studio',version='0.17.0')
 lock=threading.BoundedSemaphore(1)
+LOCAL_BASES={'osm':'osm','grpk_local':'grpk'}
+OVERLAY_ORDER=('grpk','osm','forest','wetlands','compartments','water','hillshade',
+               'contours','buildings','roads','tracks','forest_boundaries','forest_lines','names')
 class Sheet(BaseModel):
     model_config=ConfigDict(extra='forbid')
     lat:float=Field(54.6872,ge=53,le=57)
@@ -18,8 +21,8 @@ class Sheet(BaseModel):
     landscape:bool=True
     scale:Literal[25000,50000]=25000
     mode:Literal['calibration','local','aerial','topo','detail','hybrid']='calibration'
-    base:Literal['blank','aerial','aerial2','topo','detail','osm']|None=None
-    overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments'],float]=Field(default_factory=dict)
+    base:Literal['blank','aerial','aerial2','topo','detail','osm','grpk_local']|None=None
+    overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments','forest_boundaries','forest_lines'],float]=Field(default_factory=dict)
     grid:bool=True
     contours:bool=False
     interval:Literal[5,10,20]=10
@@ -49,8 +52,19 @@ def sheet(s:Sheet):
     return dict(paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon))
 @app.get('/sources')
 def sources():
-    cfg=config(); allowed=set(cfg.get('approved_remote',[])) if os.getenv('ALLOW_REMOTE')=='1' else set()
-    return {'bases':[{'id':k,'available':k=='blank' or (k in SERVICES and k in allowed) or (k=='osm' and bool(cfg.get('attribution') and cfg.get('vector_groups',{}).get('osm')))} for k in ['blank','aerial','aerial2','topo','detail','osm']], 'overlays':[{'id':k,'available':bool(cfg.get('attribution') and (cfg.get('dem') if k in ('contours','hillshade') else cfg.get('vector_groups',{}).get(k)))} for k in ['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments']]}
+    cfg=config()
+    allowed=set(cfg.get('approved_remote',[])) if os.getenv('ALLOW_REMOTE')=='1' else set()
+    groups=cfg.get('vector_groups',{})
+    bases=[{'id':'blank','available':True}]
+    bases.extend({'id':key,'available':key in allowed} for key in SERVICES)
+    bases.extend({'id':key,'available':bool(cfg.get('attribution') and groups.get(group))}
+                 for key,group in LOCAL_BASES.items())
+    overlays=[
+        {'id':key,'available':bool(cfg.get('attribution') and
+                                   (cfg.get('dem') if key in ('contours','hillshade') else groups.get(key)))}
+        for key in OVERLAY_ORDER
+    ]
+    return {'bases':bases,'overlays':overlays}
 def custom_image(s,g):
     from PIL import Image
     from datasets import draw_vectors,contours
@@ -58,15 +72,16 @@ def custom_image(s,g):
     cfg=config(); catalog=sources(); bases={x['id']:x['available'] for x in catalog['bases']}
     available={x['id']:x['available'] for x in catalog['overlays']}
     if not bases.get(s.base):raise HTTPException(403,'Base source unavailable or not approved')
-    im=Image.new('RGBA',g[-2:],'#f4f3e9') if s.base in ('blank','osm') else mosaic(g,s.base).convert('RGBA')
+    base_group=LOCAL_BASES.get(s.base)
+    im=mosaic(g,s.base).convert('RGBA') if s.base in SERVICES else Image.new('RGBA',g[-2:],'#f4f3e9')
     credits={'aerial':'NZT / SSVA, ORT10LT','aerial2':'NZT / SSVA, ORT2LT','topo':'NZT, TOP50LKS','detail':'GRPK'}
     local_credits=cfg.get('group_attribution',{})
     attr=[credits[s.base]] if s.base in credits else []
-    if s.base=='osm':
-        im=Image.alpha_composite(im,draw_vectors(g,cfg['vector_groups']['osm']))
-        attr.append(local_credits.get('osm',cfg['attribution']))
-    for k in ['grpk','osm','forest','wetlands','compartments','water','hillshade','contours','buildings','roads','tracks','names']:
-        if k==s.base:
+    if base_group:
+        im=Image.alpha_composite(im,draw_vectors(g,cfg['vector_groups'][base_group]))
+        attr.append(local_credits.get(base_group,cfg['attribution']))
+    for k in OVERLAY_ORDER:
+        if k==base_group:
             continue
         if k not in s.overlays:continue
         opacity=s.overlays[k]

@@ -61,7 +61,7 @@ def draw_vectors(g,sources):
                         point=geom.interpolate(.5,normalized=True)
                         draw(point,k,name)
                     return
-                colors={'road':'#ffe6a5','track':'#9a7354','water':'#5c9ec7'}
+                colors={'road':'#ffe6a5','track':'#9a7354','water':'#5c9ec7','forest_line':'#547849'}
                 if k=='road':
                     d.line(pts,fill='#a28c71',width=4)
                 d.line(pts,fill=colors.get(k,'#756d63'),width=2)
@@ -80,6 +80,7 @@ def draw_vectors(g,sources):
                     'water':('#a9d6ec','#64a6cc'),
                     'building':('#c5b6aa','#9b8779'),
                     'forest':('#cde2bd','#97bc87'),
+                    'forest_boundary':(None,'#547849'),
                     'wetlands':('#c2ded8','#79a6a0'),
                     'compartment':(None,'#687c58'),
                 }
