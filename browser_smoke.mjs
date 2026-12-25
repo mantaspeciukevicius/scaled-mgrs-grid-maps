@@ -207,6 +207,9 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
             'Print map did not draw immediately during drag');
         proof.dispatchEvent(new PointerEvent('pointercancel',pointer));
         assert(el('previewdrag').hidden,'Cancelling a drag did not restore the sheet');
+        assert(el('mode').hidden&&el('mode').getBoundingClientRect().width===0,'Legacy map mode is visible');
+        assert(!el('fullimage').hidden&&el('fullimage').getBoundingClientRect().left>el('directpreview').getBoundingClientRect().left,
+            'Full-size PNG link is missing from the right side of the preview links');
         const image=await fetch(el('directpreview').href);
         assert(image.ok && image.headers.get('content-type').includes('image/jpeg'),'Direct preview image failed');
         window.fetch=fetchWithNoSheet;
@@ -257,7 +260,14 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         const native=await fetch(el('directpdf').href);
         assert(native.ok && native.headers.get('content-disposition')?.includes('attachment'),'Direct PDF attachment failed');
         assert(new TextDecoder().decode((await native.arrayBuffer()).slice(0,5))==='%PDF-','Direct download is not a PDF');
-        el('preview').scrollIntoView();
+        el('pluscode').value='Labanoras';
+        el('searchplus').click();
+        await ready();
+        const match=el('placematches').querySelector('button');
+        assert(match?.textContent.startsWith('Labanoras'),'No matching town in the browser');
+        match.click();
+        await ready();
+        assert(Math.abs(Number(el('lat').value)-55.27)<.03,'Town choice did not move the map');
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
     }
     assert(el('base').value==='osm','OSM is the active base');

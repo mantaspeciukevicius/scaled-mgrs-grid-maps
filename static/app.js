@@ -4,7 +4,7 @@ const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:
 const routeLabels={
     '/health':'Service status','/sources':'Map sources','/sheet':'Print settings',
     '/preview':'Print preview','/viewport':'Navigation map','/pdf':'PDF download',
-    '/move':'Move map','/coordinates/decode':'MGRS search','/coordinates/plus-code':'Plus Code search',
+    '/png':'Full-size PNG','/coordinates/places':'Town search','/move':'Move map','/coordinates/decode':'MGRS search','/coordinates/plus-code':'Plus Code search',
 };
 const sourceLabels={
     blank:'Blank', aerial:'ORT10LT', aerial2:'ORT2LT', topo:'TOP50LKS',
@@ -237,6 +237,8 @@ function clearPrintImage() {
     printContext=null;
     dragCanvas.hidden=true;
     $('preview').hidden=true;
+    $('fullimage').hidden=true;
+    $('fullimage').removeAttribute('href');
     $('directpreview').hidden=true;
     $('directpreview').removeAttribute('href');
 }
@@ -246,26 +248,53 @@ async function preview(p=payload()) {
     $('printpanel').hidden=false;
     const s=await paintMap($('preview'),'preview',p);
     last=p;
+    $('fullimage').href='#printpanel';
+    $('fullimage').hidden=false;
     preparePrintDrag(s);
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
     $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
 $('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();clearPrintImage();last=null;$('summary').textContent='Location changed. Update preview for this area.';});
-async function locatePlusCode() {
-    const {lat,lon}=payload();
-    const text=$('pluscode').value.trim();
-    const pair=text.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
-    const result=pair?{lat:Number(pair[1]),lon:Number(pair[2])}
-        :text.includes('+')?await (await request('/coordinates/plus-code',{text,lat,lon})).json()
-        :await (await request('/coordinates/decode',{mgrs:text})).json();
+async function selectLocation(result) {
     await workspace({...payload(),lat:result.lat,lon:result.lon});
     $('lat').value=result.lat;
     $('lon').value=result.lon;
+    $('placematches').hidden=true;
     last=null;
     clearPrintImage();
     $('coords').textContent='';
-    $('summary').textContent=`${result.code?'Plus Code '+result.code:'Location found'}. Select a print style or update the preview.`;
+    $('summary').textContent=`${result.code?'Plus Code '+result.code:result.name||'Location found'}. Update the print preview for this area.`;
+}
+
+async function locatePlusCode() {
+    const {lat,lon}=payload();
+    const text=$('pluscode').value.trim();
+    const matches=$('placematches');
+    matches.hidden=true;
+    matches.replaceChildren();
+    const pair=text.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+    if(pair)return selectLocation({lat:Number(pair[1]),lon:Number(pair[2])});
+    if(text.includes('+'))return selectLocation(await (await request('/coordinates/plus-code',{text,lat,lon})).json());
+    if(/^\d{1,2}\s*[A-Z]\s*[A-Z]{2}[\d\s]*$/i.test(text)){
+        return selectLocation(await (await request('/coordinates/decode',{mgrs:text})).json());
+    }
+    if(text.length<2)throw Error('Enter at least two characters to find a town.');
+    if(/\d/.test(text))throw Error('House-number search is not available yet. Try a town name or paste a Plus Code.');
+    const {matches:results}=await (await request('/coordinates/places',undefined,'application/json',
+        '/coordinates/places',undefined,`?${new URLSearchParams({q:text,lat,lon})}`)).json();
+    if(!results.length)throw Error('No matching towns found.');
+    for(const result of results){
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=`${result.name} · ${result.kind.replaceAll('_',' ')} · ${result.lat.toFixed(3)}, ${result.lon.toFixed(3)}`;
+        button.onclick=()=>task(async()=>{
+            await selectLocation(result);
+            $('pluscode').value=result.name;
+        });
+        matches.append(button);
+    }
+    matches.hidden=false;
 }
 
 $('searchplus').onclick=()=>task(locatePlusCode);
@@ -275,6 +304,30 @@ $('pluscode').onkeydown=event=>{
         task(locatePlusCode);
     }
 };
+$('fullimage').onclick=event=>{
+    const link=event.currentTarget;
+    if(link.pathname.startsWith('/print-file/'))return;
+    event.preventDefault();
+    if(busy||!last)return;
+    const pending=window.open('about:blank','_blank');
+    if(pending){
+        pending.opener=null;
+        pending.document.body.textContent='Starting full-size PNG…';
+    }
+    const settings=last;
+    task(async()=>{
+        try {
+            const response=await request(`/map-render/start/png/${newAttempt()}`,settings,'application/json','/png');
+            const {job}=await response.json();
+            link.href=`/print-file/${job}/map.png`;
+            if(pending)pending.location.replace(link.href);
+        }catch(error){
+            pending?.close();
+            throw error;
+        }
+    });
+};
+
 $('download').onclick=()=>task(async()=>{
     if(!$('style').value)throw Error('Choose a print style first.');
     if(!$('settings').reportValidity())return;

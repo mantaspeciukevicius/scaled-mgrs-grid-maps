@@ -90,3 +90,9 @@
 
 - Render a margin around browser print previews and use it to show the selected map moving beneath the sheet frame during drag.
 - Move the grid, true and magnetic north references into the white print footer.
+
+## 2026-12-25 — Full-size image and town search
+
+- Remove the legacy mode label from the browser while preserving older saved settings and API requests.
+- Offer an on-demand 300 DPI PNG next to the lightweight preview link.
+- Add local settlement lookup with accent-insensitive matching and a choice of results.
