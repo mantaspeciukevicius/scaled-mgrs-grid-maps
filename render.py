@@ -1,0 +1,68 @@
+"""Exact UTM extent, tiled ArcGIS exports, vector grid PDF. No persistent imagery cache."""
+import argparse, io, math, json, urllib.request, urllib.parse
+from pathlib import Path
+from PIL import Image
+from pyproj import Transformer
+from reportlab.pdfgen import canvas
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
+from reportlab.lib.colors import Color, black, white
+from mgrs_lt import encode, zone_for_lon
+BASE='https://www.geoportal.lt/arcgis/rest/services/NZT/'
+SERVICES={'aerial2':'ORT2LT','aerial':'ORT10LT_2024_2026','topo':'TOP50LKS','detail':'GRPK'}
+def geometry(lat,lon,paper,land,scale,dpi=300):
+    pw,ph={'A4':(210,297),'A3':(297,420)}[paper]
+    if land: pw,ph=ph,pw
+    w,h=pw-20,ph-30; z=zone_for_lon(lon)
+    if z not in (34,35) or not 53<=lat<=57: raise ValueError('Outside supported region')
+    sr=32600+z; e,n=Transformer.from_crs(4326,sr,always_xy=True).transform(lon,lat)
+    dx,dy=w*scale/2000,h*scale/2000; b=(e-dx,n-dy,e+dx,n+dy)
+    inv=Transformer.from_crs(sr,4326,always_xy=True)
+    if any(zone_for_lon(inv.transform(x,y)[0])!=z for x in (b[0],b[2]) for y in (b[1],b[3])): raise ValueError('Sheet crosses UTM zone boundary; choose smaller extent')
+    return pw,ph,w,h,sr,b,round(w*dpi/25.4),round(h*dpi/25.4)
+def tiles(b,W,H,limit=1024):
+    x0,y0,x1,y1=b
+    for top in range(0,H,limit):
+        for left in range(0,W,limit):
+            right,bottom=min(left+limit,W),min(top+limit,H)
+            yield (left,top,right,bottom),(x0+(x1-x0)*left/W,y1-(y1-y0)*bottom/H,x0+(x1-x0)*right/W,y1-(y1-y0)*top/H)
+def fetch(service,sr,b,size):
+    q=dict(bbox=','.join(map(str,b)),bboxSR=sr,imageSR=sr,size=','.join(map(str,size)),format='png32',transparent='false',f='json')
+    def get(url):
+        req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.geoportal.lt/'})
+        with urllib.request.urlopen(req,timeout=60) as r:return r.read()
+    j=json.loads(get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))
+    if 'error' in j:raise RuntimeError(j['error'])
+    ext=j['extent']; actual=[ext[k] for k in ('xmin','ymin','xmax','ymax')]
+    # ArcGIS may adjust extent for pixel aspect ratio; reject material shifts.
+    tolerance=max((b[2]-b[0])/size[0],(b[3]-b[1])/size[1])*0.6
+    if max(abs(a-c) for a,c in zip(actual,b))>tolerance:raise RuntimeError('Unexpected export extent')
+    # Geoportal returns HTTP temporary URLs which may not exist over HTTPS.
+    # Request the same export directly over HTTPS instead of following them.
+    q['f']='image'
+    im=Image.open(io.BytesIO(get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))).convert('RGB')
+    if im.size!=size:raise RuntimeError('Unexpected image dimensions')
+    return im
+def mosaic(g,service,loader=fetch):
+    *_,sr,b,W,H=g; out=Image.new('RGB',(W,H))
+    for (l,t,r,d),extent in tiles(b,W,H):out.paste(loader(service,sr,extent,(r-l,d-t)),(l,t))
+    return out
+def pdf(path,g,scale,lat,lon,service,image=None,attribution=None):
+    pw,ph,w,h,sr,b,W,H=g; x0,y0,x1,y1=b
+    c=canvas.Canvas(str(path),pagesize=(pw*mm,ph*mm)); X=lambda e:(10+(e-x0)*1000/scale)*mm; Y=lambda n:(20+(n-y0)*1000/scale)*mm
+    if image:c.drawImage(ImageReader(image),10*mm,20*mm,w*mm,h*mm)
+    else:
+        c.setFillColor(Color(.94,.95,.94));c.rect(10*mm,20*mm,w*mm,h*mm,fill=1,stroke=0)
+        c.setFillColor(black);c.setFont('Helvetica-Bold',15);c.drawCentredString(pw*mm/2,ph*mm/2,'CALIBRATION ONLY - NO MAP DATA')
+    c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5);c.setFont('Helvetica',6);c.setFillColor(black)
+    for e in range(math.ceil(x0/1000)*1000,math.floor(x1/1000)*1000+1,1000):
+        c.line(X(e),Y(y0),X(e),Y(y1));c.drawCentredString(X(e),Y(y1)+3,str(e//1000))
+    for n in range(math.ceil(y0/1000)*1000,math.floor(y1/1000)*1000+1,1000):
+        c.line(X(x0),Y(n),X(x1),Y(n));c.drawRightString(X(x0)-3,Y(n)-2,str(n//1000))
+    c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
+    c.drawString(10*mm,12*mm,f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {encode(lat,lon)} | Grid north up')
+    c.setFont('Helvetica',7);c.drawString(10*mm,8*mm,'Print actual size (100%). '+(attribution or {'aerial':'Source: NŽT / SSVA, ORT10LT','topo':'Source: NŽT, TOP50LKS','detail':'Source: LR Ministry of Environment, GRPK'}[service] if image else 'No geographic imagery.'))
+    c.line((pw-110)*mm,4*mm,(pw-10)*mm,4*mm);c.drawRightString((pw-10)*mm,5*mm,'100 mm')
+    c.save()
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--lat',type=float,default=54.6872);p.add_argument('--lon',type=float,default=25.2797);p.add_argument('--paper',choices=['A4','A3'],default='A4');p.add_argument('--landscape',action='store_true');p.add_argument('--scale',type=int,choices=[25000,50000],default=25000);p.add_argument('--layer',choices=SERVICES,default='topo');p.add_argument('--calibration',action='store_true');p.add_argument('--output',default='map.pdf');a=p.parse_args();g=geometry(a.lat,a.lon,a.paper,a.landscape,a.scale);pdf(a.output,g,a.scale,a.lat,a.lon,a.layer,None if a.calibration else mosaic(g,a.layer))

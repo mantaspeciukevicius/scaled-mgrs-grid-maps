@@ -1,0 +1,25 @@
+import unittest,os
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+from api import app
+import fitz
+class API(unittest.TestCase):
+ def setUp(self):self.c=TestClient(app)
+ def test_health(self):self.assertEqual(self.c.get('/health').json()['status'],'ok')
+ def test_sheet(self):
+  for paper in ['A4','A3']:
+   for landscape in [True,False]:
+    for scale in [25000,50000]:
+     r=self.c.post('/sheet',json=dict(paper=paper,landscape=landscape,scale=scale));self.assertEqual(r.status_code,200);self.assertEqual(r.json()['grid_mm'],1000000/scale)
+ def test_pdf(self):
+  r=self.c.post('/pdf',json={});self.assertEqual(r.status_code,200)
+  with fitz.open(stream=r.content,filetype='pdf') as d:self.assertAlmostEqual(d[0].rect.width*25.4/72,297,places=2)
+ def test_preview(self):self.assertTrue(self.c.post('/preview',json={}).content.startswith(b'\x89PNG'))
+ def test_coords(self):
+  r=self.c.post('/coordinates/encode',json={'lat':54.6872,'lon':25.2797});self.assertEqual(r.status_code,200);self.assertEqual(self.c.post('/coordinates/decode',json=r.json()).status_code,200)
+ def test_invalid(self):
+  for body in [{'scale':1},{'lat':90},{'lon':24},{'path':'/etc/passwd'}]:self.assertEqual(self.c.post('/sheet',json=body).status_code,422)
+ def test_remote_disabled(self):
+  with patch.dict(os.environ,{'ALLOW_REMOTE':'0'}):self.assertEqual(self.c.post('/pdf',json={'mode':'aerial'}).status_code,403)
+ def test_missing_local(self):
+  with patch.dict(os.environ,{},clear=True):self.assertEqual(self.c.post('/pdf',json={'mode':'local'}).status_code,503)

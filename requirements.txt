@@ -1,0 +1,14 @@
+Pillow
+pyproj
+reportlab
+PyMuPDF
+
+rasterio
+numpy
+
+fiona
+shapely
+contourpy
+fastapi
+uvicorn
+httpx

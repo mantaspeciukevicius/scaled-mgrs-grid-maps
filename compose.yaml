@@ -1,0 +1,32 @@
+services:
+  maps:
+    build: .
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${MAP_BIND:-127.0.0.1}:${MAP_PORT:-8769}:8000"
+    environment:
+      MAP_CONFIG: /config/config.json
+      ALLOW_REMOTE: "${ALLOW_REMOTE:-0}"
+    volumes:
+      - ./config.json:/config/config.json:ro
+      - ${MAP_DATA:-./data}:/data:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${MAP_MEMORY:-3g}
+    cpus: ${MAP_CPUS:-2.0}
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=5).close()"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
