@@ -248,7 +248,8 @@ def decode_get(settings:str=Query(max_length=4096)):
     return dec(parse_settings(Reference,settings))
 
 @app.get('/move',include_in_schema=False)
-def move_get(settings:str=Query(max_length=4096)):
+@app.get('/move/{attempt}',include_in_schema=False)
+def move_get(settings:str=Query(max_length=4096),attempt:str|None=None):
     return move(parse_settings(Move,settings))
 
 @app.get('/preview',include_in_schema=False)
@@ -294,7 +295,8 @@ def render_job(job_id,kind,settings,request):
 
 
 @app.get('/map-render/start/{kind}',include_in_schema=False)
-def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4096)):
+@app.get('/map-render/start/{kind}/{attempt}',include_in_schema=False)
+def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4096),attempt:str|None=None):
     model=View if kind=='viewport' else Sheet
     parsed=parse_settings(model,settings)
     job_id=request.state.request_id
@@ -321,7 +323,8 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
 
 @app.get('/map-render/result/{job_id}',include_in_schema=False)
 @app.get('/map-render/result/{job_id}/poll/{poll}',include_in_schema=False)
-def render_result(job_id:str,part:int|None=Query(default=None,ge=0),poll:int|None=None):
+@app.get('/map-render/result/{job_id}/part/{part}',include_in_schema=False)
+def render_result(job_id:str,part:int|None=None,poll:int|None=None):
     if len(job_id)!=12 or any(char not in '0123456789abcdef' for char in job_id):
         raise HTTPException(404,'Map job not found')
     with jobs_lock:
@@ -342,7 +345,12 @@ def render_result(job_id:str,part:int|None=Query(default=None,ge=0),poll:int|Non
             if part is None:
                 result={'state':'ready','parts':parts,'media_type':job['media_type']}
             else:
-                if part>=parts:raise HTTPException(416,'Map image part is out of range')
+                if not 0<=part<parts:raise HTTPException(416,'Map image part is out of range')
+                delivered=job.setdefault('delivered',set())
+                delivered.add(part)
+                if len(delivered)==parts and not job.get('parts_served'):
+                    job['parts_served']=True
+                    logger.info('map parts served id=%s parts=%s bytes=%s',job_id,parts,len(body))
                 chunk=body[part*CHUNK_SIZE:(part+1)*CHUNK_SIZE]
-                result={'data':base64.b64encode(chunk).decode('ascii')}
+                result={'part':part,'data':base64.b64encode(chunk).decode('ascii')}
     return JSONResponse(result,headers={'Cache-Control':'no-store'})

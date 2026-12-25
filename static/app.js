@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id);let busy=false,last=null,start=null,baseCatalog=[];
+const $=id=>document.getElementById(id);let busy=false,last=null,start=null,baseCatalog=[],operationController=null;
 const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:$('paper').value,landscape:$('orientation').value==='landscape',scale:Number($('scale').value),mode:$('mode').value,grid:$('grid').checked,contours:$('contours').checked,interval:Number($('interval').value),...($('base').value==='legacy'?{}:{base:$('base').value,overlays:Object.fromEntries([...document.querySelectorAll('#overlays input[type=checkbox]:checked')].map(e=>[e.value,Number($(e.value+'-opacity').value)/100]))})});
 const routeLabels={
     '/health':'Service status','/sources':'Map sources','/sheet':'Print settings',
@@ -23,11 +23,18 @@ function diagnostic(path,type,response,detail,source,job) {
     return new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
 }
 
+const newAttempt=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(16)).join('-');
+
 async function request(path,data,expected='application/json',operation=path,source,query,job) {
+    const operationSignal=operationController?.signal;
+    const timeout=AbortSignal.timeout(12000);
+    const signal=operationSignal?AbortSignal.any([operationSignal,timeout]):timeout;
     let response;
     try {
-        response=await fetch(requestUrl(path,data)+(query||''),{cache:'no-store',signal:AbortSignal.timeout(20000)});
-    } catch {
+        response=await fetch(requestUrl(path,data)+(query||''),{cache:'no-store',signal});
+    } catch(error) {
+        if(operationSignal?.aborted)throw error;
+        if(timeout.aborted)throw diagnostic(operation,'timeout',null,'The connection did not respond within 12 seconds.',source,job);
         throw diagnostic(operation,'network',null,'Could not reach the service through this preview.',source,job);
     }
     const type=response.headers.get('Content-Type')||'';
@@ -48,26 +55,36 @@ function decodeBytes(encoded) {
     return Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
 }
 
-async function renderMap(kind,settings,timeout=240000) {
+async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
     const operation=`/${kind}`;
     const source=sourceLabels[settings.base||settings.mode];
-    const start=await request(`/map-render/start/${kind}`,settings,'application/json',operation,source);
+    const start=await request(`/map-render/start/${kind}/${newAttempt()}`,settings,'application/json',operation,source);
     const {job}=await start.json();
     const path=`/map-render/result/${job}`;
     const get=async (suffix='',query)=>(await request(path+suffix,undefined,'application/json',operation,source,query,job)).json();
     const deadline=Date.now()+timeout;
+    const signal=operationController?.signal;
     let poll=0;
     while(Date.now()<deadline){
+        signal?.throwIfAborted();
         const result=await get(`/poll/${++poll}`);
         if(result.state==='ready'){
             const data=[];
             for(let offset=0;offset<result.parts;offset+=4){
                 const batch=await Promise.all(Array.from(
-                    {length:Math.min(4,result.parts-offset)},(_,index)=>get('',`?part=${offset+index}`)
+                    {length:Math.min(4,result.parts-offset)},(_,index)=>get(`/part/${offset+index}`)
                 ));
-                data.push(...batch.map(part=>decodeBytes(part.data)));
+                for(const [index,part] of batch.entries()){
+                    if(part.part!==offset+index){
+                        throw diagnostic(operation,'wrong-part',null,'The preview sent an out-of-order map part.',source,job);
+                    }
+                    data.push(decodeBytes(part.data));
+                }
             }
             return {blob:new Blob(data,{type:result.media_type}),job,source};
+        }
+        if(result.state!=='pending'){
+            throw diagnostic(operation,'invalid-result',null,'The preview sent an invalid render status.',source,job);
         }
         await new Promise(resolve=>setTimeout(resolve,750));
     }
@@ -77,6 +94,7 @@ async function renderMap(kind,settings,timeout=240000) {
 async function paint(canvas,blob) {
     const image=await createImageBitmap(blob);
     try {
+        operationController?.signal.throwIfAborted();
         canvas.width=image.width;
         canvas.height=image.height;
         canvas.getContext('2d').drawImage(image,0,0);
@@ -95,7 +113,38 @@ async function paintMap(canvas,kind,settings) {
     }
 }
 
-async function task(fn){if(busy)return;if(zoomTimer&&fn!==finishZoom){clearTimeout(zoomTimer);zoomTimer=null;viewZoom=viewLast.zoom;resetViewTransform();}busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);$('status').textContent='Working…';try{await fn();$('status').textContent='Ready';}catch(e){$('status').textContent=e.message;}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);}}
+const cancelButtons=[...document.querySelectorAll('.cancel-operation')];
+for(const button of cancelButtons){
+    button.onclick=()=>operationController?.abort();
+}
+
+async function task(fn) {
+    if(busy)return;
+    if(zoomTimer&&fn!==finishZoom){
+        clearTimeout(zoomTimer);
+        zoomTimer=null;
+        viewZoom=viewLast.zoom;
+        resetViewTransform();
+    }
+    busy=true;
+    const controller=new AbortController();
+    operationController=controller;
+    const buttons=[...document.querySelectorAll('button:not(.cancel-operation)')];
+    for(const button of buttons)button.disabled=true;
+    for(const button of cancelButtons)button.hidden=false;
+    $('status').textContent='Working…';
+    try {
+        await fn();
+        $('status').textContent=controller.signal.aborted?'Stopped.':'Ready';
+    }catch(error){
+        $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
+    }finally{
+        operationController=null;
+        busy=false;
+        for(const button of cancelButtons)button.hidden=true;
+        for(const button of buttons)button.disabled=false;
+    }
+}
 async function preview(p=payload()) {
     const s=await (await request('/sheet',p)).json();
     if(viewLast?.zoom!==viewZoom || JSON.stringify(viewLast.p)!==JSON.stringify(p)){
@@ -139,7 +188,7 @@ $('download').onclick=()=>task(async()=>{
 });
 $('preview').onpointerdown=e=>{if(busy||!last)return;start=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);};
 $('preview').onpointercancel=()=>{start=null;};
-$('preview').onpointerup=e=>{if(!start||!last)return;const [x,y]=start;start=null;const r=e.currentTarget.getBoundingClientRect();const pw=last.paper==='A4'?210:297,ph=last.paper==='A4'?297:420;const w=last.landscape?ph:pw,h=last.landscape?pw:ph;const dx=(x-e.clientX)/r.width*w/(w-20),dy=(e.clientY-y)/r.height*h/(h-30);if(Math.abs(dx)+Math.abs(dy)<.005)return;task(async()=>{const p=await(await request('/move',{...last,east_fraction:dx,north_fraction:dy})).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview({...last,...p});});};
+$('preview').onpointerup=e=>{if(!start||!last)return;const [x,y]=start;start=null;const r=e.currentTarget.getBoundingClientRect();const pw=last.paper==='A4'?210:297,ph=last.paper==='A4'?297:420;const w=last.landscape?ph:pw,h=last.landscape?pw:ph;const dx=(x-e.clientX)/r.width*w/(w-20),dy=(e.clientY-y)/r.height*h/(h-30);if(Math.abs(dx)+Math.abs(dy)<.005)return;task(async()=>{const p=await(await request(`/move/${newAttempt()}`,{...last,east_fraction:dx,north_fraction:dy},'application/json','/move')).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview({...last,...p});});};
 const healthReady=request('/health').then(r=>r.json()).then(h=>{$('health').textContent=`v${h.version} | ${h.remote_enabled?'Remote enabled':'Local only'}`;for(const o of $('mode').options){if(['aerial','topo','detail','hybrid'].includes(o.value)&&!h.remote_enabled)o.disabled=true;if(['local','hybrid'].includes(o.value)&&!h.local_configured)o.disabled=true;}});
 
 const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{baseCatalog=c.bases;for(const b of c.bases){const o=new Option(({blank:'Blank',aerial:'ORT10LT',aerial2:'ORT2LT',topo:'TOP50LKS',detail:'GRPK (Geoportal)',osm:'OpenStreetMap',grpk_local:'GRPK (local)'})[b.id],b.id);o.disabled=!b.available;$('base').add(o);}for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}if(c.bases.some(b=>b.id==='osm'&&b.available))$('base').value='osm';});
@@ -163,7 +212,15 @@ function setPrintRectangle(zoom) {
 
 async function workspace(p=payload()) {
     const zoom=viewZoom;
-    await paintMap(viewImage,'viewport',{...p,zoom});
+    const previous=$('viewstatus').textContent;
+    $('viewstatus').textContent=`Loading ${sourceLabels[p.base||p.mode]}…`;
+    try {
+        const width=Math.max(360,Math.min(900,Math.round(view.clientWidth*1.25)));
+        await paintMap(viewImage,'viewport',{...p,zoom,width});
+    }catch(error){
+        $('viewstatus').textContent=operationController?.signal.aborted?previous:error.message;
+        throw error;
+    }
     $('printrect').hidden=false;
     viewImage.style.transform='';
     viewLast={p,zoom};
@@ -212,11 +269,11 @@ view.addEventListener('wheel',event=>{
 async function panView(dx,dy) {
     const p=viewLast.p;
     try {
-        const centre=await (await request('/move',{
+        const centre=await (await request(`/move/${newAttempt()}`,{
             ...p,
             east_fraction:Math.max(-2,Math.min(2,dx)),
             north_fraction:Math.max(-2,Math.min(2,dy)),
-        })).json();
+        },'application/json','/move')).json();
         await workspace({...p,...centre});
         $('lat').value=centre.lat;
         $('lon').value=centre.lon;
@@ -294,6 +351,7 @@ async function checkSources() {
     const list=$('sourcechecklist');
     const status=$('sourcecheckstatus');
     const p=payload();
+    const signal=operationController.signal;
     const rows=baseCatalog.map(base=>{
         const row=document.createElement('li');
         const label=sourceLabels[base.id];
@@ -304,20 +362,22 @@ async function checkSources() {
     status.textContent=`Checking at ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}…`;
     let passed=0,failed=0;
     for(const {base,row,label} of rows){
+        if(signal.aborted)break;
         if(!base.available)continue;
         row.textContent=`${label}: Checking…`;
         try {
-            const {blob,job}=await renderMap('viewport',{...p,base:base.id,overlays:{},width:320,zoom:1.5},45000);
+            const {blob,job}=await renderMap('viewport',{...p,base:base.id,overlays:{},width:320,zoom:.5},25000);
             const image=await createImageBitmap(blob);
             image.close();
             row.textContent=`${label}: Rendered [map job ${job}]`;
             passed++;
         }catch(error){
+            if(signal.aborted){row.textContent=`${label}: Stopped`;break;}
             row.textContent=`${label}: ${error.message}`;
             failed++;
         }
     }
-    status.textContent=`${passed} rendered, ${failed} failed at ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+    status.textContent=`${signal.aborted?'Stopped. ':''}${passed} rendered, ${failed} failed at ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
 }
 
 $('checksources').onclick=()=>task(checkSources);

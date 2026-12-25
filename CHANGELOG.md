@@ -44,3 +44,9 @@
 
 - Added local Google Maps Plus Code search. It accepts full codes and short codes with a copied settlement label or with the current centre as the reference.
 - Added a unique URL for each render status check so preview intermediaries cannot reuse a pending response by path. Source diagnostics wait up to 45 seconds per map and completed results are traceable in the server logs.
+
+## 2026-12-25 — Responsive map loading
+
+- Give map moves, render starts and every result part distinct paths so a preview cache that ignores query parameters cannot reuse a previous result.
+- Show the source being loaded beside the workspace and keep the last map visible during a render. Make map waits and the source-check sweep cancellable from the page.
+- Use smaller source coverage checks at the current centre, limit the wait per source, and log when all parts of a job have been served.
