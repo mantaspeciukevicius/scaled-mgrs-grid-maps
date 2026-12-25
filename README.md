@@ -1,4 +1,9 @@
-# Map Print Studio v5
+# Scaled MGRS Grid Maps
+
+See the [LarkBox pilot](#larkbox-pilot) and [Geoportal personal-use pilot](#geoportal-personal-use-pilot)
+for current setup. The notes below record the earlier Map Print Studio milestones.
+
+## v5 local rendering
 Install requirements in a virtual environment. No datasets bundled. Inspect a local extracted GeoPackage, shapefile or FileGDB with `python compose_map.py --inspect PATH`. Configure actual layer and field names in config.json. Example schema below is illustrative, not verified against the national archives. Use separate source entries for each layer. Local data only by default; optional base `aerial`, `topo`, `detail` requires confirmed service permissions. Attribution must include all sources and modifications. Contours require a local DEM in metres with a declared CRS. Run `python compose_map.py --config config.json --output map.pdf`. Tests: `python -m unittest discover -v`. Contours are raster overlays, not labelled yet. No national dataset was downloaded or tested. 
 
 Example config:
@@ -88,3 +93,21 @@ Use `python validate_local_print.py --base grpk_local --sample --out validation/
 to compare one official vector sheet for each pilot locale. The GRPK forest ride
 overlay includes quarter-line and clearing centrelines. The Forest Cadastre
 compartment polygons require their own dataset.
+
+
+## Geoportal personal-use pilot
+
+For the owner-authorized private LarkBox deployment, set `ALLOW_REMOTE=1` in the
+local environment and set `"approved_remote": ["aerial", "aerial2", "topo", "detail"]`
+in the runtime configuration. The project defaults keep the allowlist empty
+until the operator makes this choice. Keep the port bound to localhost for
+the personal-use setup.
+
+The Aerial style uses ORT10LT, the Aerial hybrid style adds locally rendered
+OpenStreetMap roads, tracks and labels, and TOP50LKS is available in the base
+source selector. ORT2LT can be blank outside its coverage. The app reports an
+empty ORT2LT export and suggests ORT10LT.
+
+Run `python validate_geoportal_print.py` against the deployment to create and
+measure A4 landscape proofs over Vilnius and Labanoras. `--site` and
+`--variant` narrow the checks. The output directory is local to the operator.
