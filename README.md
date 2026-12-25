@@ -119,3 +119,20 @@ Use the zoom buttons, wheel, or plus/minus keys to change the navigation zoom.
 The red rectangle shows the print footprint for the selected paper and scale.
 After moving the centre, select **Update preview** to render the new sheet.
 The PDF button uses the selected centre and print settings.
+
+### Preview diagnostics
+
+Browser requests use read-only GET routes with compact settings and can display
+same-origin images in a restricted preview. Existing POST API clients remain
+supported. If an app request fails, its browser error includes the operation,
+HTTP status and server request ID when available. Run `docker compose logs maps`
+and search for that ID. A blocked request stopped by the preview can have no
+server request ID.
+
+The Docker logs include method, path, status and duration. For equivalent logging
+when running Uvicorn directly, pass `--no-access-log` to omit its separate raw
+access log. The app log omits query strings.
+
+With headless Chromium listening on local CDP port 19322, run
+`node browser_smoke.mjs http://127.0.0.1:8769 --restricted-preview` to exercise a
+mobile-sized page through a local proxy that blocks POST and blob images.

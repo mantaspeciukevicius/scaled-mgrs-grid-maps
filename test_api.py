@@ -21,5 +21,19 @@ class API(unittest.TestCase):
   for body in [{'scale':1},{'lat':90},{'lon':24},{'path':'/etc/passwd'}]:self.assertEqual(self.c.post('/sheet',json=body).status_code,422)
  def test_remote_disabled(self):
   with patch.dict(os.environ,{'ALLOW_REMOTE':'0'}):self.assertEqual(self.c.post('/pdf',json={'mode':'aerial'}).status_code,403)
+ def test_read_only_preview_transport(self):
+  for path,kind in [('/preview','image/png'),('/viewport','image/png'),('/pdf','application/pdf')]:
+   with self.subTest(path=path):
+    response=self.c.get(path,params={'settings':'{}'})
+    self.assertEqual(response.status_code,200)
+    self.assertEqual(response.headers['content-type'],kind)
+    self.assertEqual(response.headers['cache-control'],'no-store')
+    self.assertRegex(response.headers['x-request-id'],r'^[0-9a-f]{12}$')
+  self.assertEqual(self.c.get('/sheet',params={'settings':'{"scale":50000}'}).json()['grid_mm'],20)
+ def test_invalid_preview_query(self):
+  for settings in ('not JSON','{"scale":1}','x'*4097):
+   response=self.c.get('/preview',params={'settings':settings})
+   self.assertEqual(response.status_code,422)
+   self.assertIn('x-request-id',response.headers)
  def test_missing_local(self):
   with patch.dict(os.environ,{},clear=True):self.assertEqual(self.c.post('/pdf',json={'mode':'local'}).status_code,503)

@@ -26,3 +26,10 @@
 - Panning moves the print centre and refreshes the workspace image. The old print preview is cleared and can be regenerated with Update preview.
 - Added arrow-key panning and wheel or plus/minus zoom on the focused map. A wheel burst requests one viewport after the gesture settles. The print scale stays independent.
 - Retained the translated image until its replacement decodes, and restored the previous view after a failed navigation request.
+
+## 2026-12-25 — Computer preview compatibility and diagnostics
+
+- Added bounded GET browser routes for read-only rendering and navigation. The POST API remains available for existing clients.
+- Added same-origin image and PDF delivery for browser previews that restrict blob URLs. The workspace renders before the print preview, and an up-to-date workspace image can be reused.
+- Added response request IDs and server logs with method, path, status and elapsed time. The Docker process omits query strings from its request logs. Browser errors identify the affected action and include the HTTP status and request ID when available.
+- Added a mobile-sized Chromium smoke mode using a local test proxy that returns “Blocked” for POST and a Content Security Policy that blocks blob images.
