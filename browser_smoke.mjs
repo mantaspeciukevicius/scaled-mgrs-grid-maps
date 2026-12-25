@@ -236,6 +236,13 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         await ready();
         assert(download,'PDF download did not start');
         assert(!el('savepdf').hidden && el('savepdf').href.startsWith('blob:'),'Manual PDF save link is missing');
+        const native=await fetch(el('directpdf').href);
+        assert(native.ok && native.headers.get('content-disposition')?.includes('attachment'),'Direct PDF attachment failed');
+        assert(new TextDecoder().decode((await native.arrayBuffer()).slice(0,5))==='%PDF-','Direct download is not a PDF');
+        const image=await fetch(el('directpreview').href);
+        assert(image.ok && image.headers.get('content-type').includes('image/jpeg'),'Direct preview image failed');
+        for(let i=0;i<30&&el('previewphoto').hidden;i++)await new Promise(resolve=>setTimeout(resolve,80));
+        assert(el('previewphoto').naturalWidth>0,'Native preview image did not decode');
         assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
         el('preview').scrollIntoView();
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';

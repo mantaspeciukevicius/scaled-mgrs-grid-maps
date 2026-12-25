@@ -388,7 +388,8 @@ def render_result(job_id:str,part:int|None=None,poll:int|None=None,
 
 
 @app.get('/print-view/{job_id}/{attempt}',include_in_schema=False)
-def compact_print_view(job_id:str,attempt:str):
+@app.get('/print-image/{job_id}/{attempt}',include_in_schema=False)
+def compact_print_view(job_id:str,attempt:str,request:Request):
     """Deliver the screen preview as a small HTML response."""
     from PIL import Image
 
@@ -405,9 +406,23 @@ def compact_print_view(job_id:str,attempt:str):
             rgb.save(output,format='JPEG',quality=quality,optimize=True)
             if output.tell()<=80*1024:
                 break
+    if request.url.path.startswith('/print-image/'):
+        return Response(output.getvalue(),media_type='image/jpeg',headers={'Cache-Control':'no-store'})
     encoded=base64.b64encode(output.getvalue()).decode('ascii')
     logger.info('compact print preview served id=%s bytes=%s',job_id,output.tell())
     return HTMLResponse(
         f'<!doctype html><title>Print preview</title><script type="application/json" id="print-image">"{encoded}"</script>',
         headers={'Cache-Control':'no-store'},
     )
+
+@app.get('/print-file/{job_id}/map.pdf',include_in_schema=False)
+def print_file(job_id:str):
+    with jobs_lock:
+        job=jobs.get(job_id)
+        if not job or job.get('media_type')!='application/pdf' or time.monotonic()-job['finished']>job['ttl']:
+            raise HTTPException(404,'PDF expired or not found. Generate it again to get a new link.')
+        body=job['body']
+    logger.info('direct PDF served id=%s bytes=%s',job_id,len(body))
+    return Response(body,media_type='application/pdf',headers={
+        'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store',
+    })
