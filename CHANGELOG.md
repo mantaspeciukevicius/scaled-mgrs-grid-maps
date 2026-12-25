@@ -81,3 +81,7 @@
 
 - Add grid, true and magnetic north to geographic print sheets. The legend uses the projection convergence and local WMM2025 declination for the date of export.
 - Print the source map year when known. Set optional `source_years` in the local configuration, keyed by source ID. ORT10LT's edition range comes from the configured service.
+
+## 2026-12-25 — Embedded print preview
+
+- Kept the decoded print preview on the draggable canvas so the embedded viewer does not have to display a second image request. The direct JPEG link remains available.
