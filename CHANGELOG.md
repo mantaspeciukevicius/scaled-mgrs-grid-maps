@@ -55,3 +55,9 @@
 
 - Transfer print previews and PDFs in smaller, ordered slices. Retry filtered requests and reduce slice size when the preview blocks a response. Show progress and distinguish delivery failures from render failures.
 - Retain completed PDFs for up to fifteen minutes within the existing in-memory result budget so a known job can be recovered.
+
+## 2026-12-25 — Map-first print layout
+
+- Move the preloaded navigation map above the print settings and add a compact location search for Plus Codes, MGRS and decimal coordinates.
+- Keep print rendering separate from navigation. Choose a print style to reveal the preview, with source selection and custom overlays in a collapsed section.
+- Use a lighter local OpenStreetMap render for the navigation workspace. Print previews and exports retain their full map styles.

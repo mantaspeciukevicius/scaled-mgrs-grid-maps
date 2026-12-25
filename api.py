@@ -189,6 +189,7 @@ def home():
 class View(Sheet):
     zoom:float=Field(1.5,ge=0.5,le=4)
     width:int=Field(900,ge=256,le=900)
+    navigation:bool=False
 @app.post('/viewport')
 def viewport(s:View,request:Request):
     from PIL import Image,ImageDraw
@@ -198,7 +199,13 @@ def viewport(s:View,request:Request):
         x,y=(b[0]+b[2])/2,(b[1]+b[3])/2
         dx,dy=(b[2]-b[0])*s.zoom/2,(b[3]-b[1])*s.zoom/2
         bounds=(x-dx,y-dy,x+dx,y+dy); W=s.width; H=round(W*h/w)
-        im,attr=image(s,(pw,ph,w,h,sr,bounds,W,H))
+        settings=s
+        if s.navigation and s.base=='osm':
+            groups=config().get('vector_groups',{})
+            overlays={key:1 for key in ('forest','water','roads') if groups.get(key)}
+            if overlays:
+                settings=s.model_copy(update={'base':'blank','overlays':overlays})
+        im,attr=image(settings,(pw,ph,w,h,sr,bounds,W,H))
         if im is None:
             im=Image.new('RGB',(W,H),'#e9eee7');d=ImageDraw.Draw(im);d.text((12,12),'CALIBRATION ONLY - NO MAP DATA',fill='black')
         d=ImageDraw.Draw(im)
