@@ -202,10 +202,23 @@ def viewport(s:View,request:Request):
         settings=s
         if s.navigation and s.base=='osm':
             groups=config().get('vector_groups',{})
-            overlays={key:1 for key in ('forest','water','roads') if groups.get(key)}
+            overlays={key:1 for key in ('forest','water','roads','names') if groups.get(key)}
             if overlays:
                 settings=s.model_copy(update={'base':'blank','overlays':overlays})
-        im,attr=image(settings,(pw,ph,w,h,sr,bounds,W,H))
+        if settings is not s:
+            from datasets import draw_vectors
+            g=(pw,ph,w,h,sr,bounds,W,H)
+            specs=[spec for key in ('forest','water') for spec in groups.get(key,[])]
+            specs.extend({**spec,'include_classes':['motorway','trunk','primary','secondary','tertiary']}
+                         for spec in groups.get('roads',[]) if spec.get('class_field')=='fclass')
+            specs.extend({**spec,'class_field':'fclass','include_classes':['national_capital','city','town','village']}
+                         for spec in groups.get('names',[]) if spec.get('layer')=='gis_osm_places_free')
+            im=Image.new('RGBA',(W,H),'#f4f3e9')
+            im=Image.alpha_composite(im,draw_vectors(g,specs)).convert('RGB')
+            cfg=config()
+            attr=cfg.get('group_attribution',{}).get('osm',cfg.get('attribution',''))
+        else:
+            im,attr=image(settings,(pw,ph,w,h,sr,bounds,W,H))
         if im is None:
             im=Image.new('RGB',(W,H),'#e9eee7');d=ImageDraw.Draw(im);d.text((12,12),'CALIBRATION ONLY - NO MAP DATA',fill='black')
         d=ImageDraw.Draw(im)
@@ -291,6 +304,7 @@ def render_job(job_id,kind,settings,request):
         else:
             response=render_request(settings,kind=='preview',request.state.request_id)
         result={'body':response.body,'media_type':response.media_type,'status':200}
+        if kind=='preview':result['sheet']=sheet(settings)
     except HTTPException as error:
         result={'detail':error.detail,'status':error.status_code}
     except Exception:
@@ -360,7 +374,7 @@ def render_result(job_id:str,part:int|None=None,poll:int|None=None,
                     logger.info('map final slice served id=%s bytes=%s',job_id,len(body))
                 result={'offset':offset,'data':base64.b64encode(chunk).decode('ascii')}
             elif part is None:
-                result={'state':'ready','parts':parts,'bytes':len(body),'media_type':job['media_type']}
+                result={'state':'ready','parts':parts,'bytes':len(body),'media_type':job['media_type'],'sheet':job.get('sheet')}
             else:
                 if not 0<=part<parts:raise HTTPException(416,'Map image part is out of range')
                 delivered=job.setdefault('delivered',set())

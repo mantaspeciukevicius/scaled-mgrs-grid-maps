@@ -121,7 +121,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
         if(result.state==='ready'){
             if(kind!=='viewport'){
                 const data=await receivePrint(get,result.bytes,operation,source,job,signal);
-                return {blob:new Blob(data,{type:result.media_type}),job,source};
+                return {blob:new Blob(data,{type:result.media_type}),job,source,sheet:result.sheet};
             }
             const data=[];
             for(let offset=0;offset<result.parts;offset+=4){
@@ -135,7 +135,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
                     data.push(decodeBytes(part.data));
                 }
             }
-            return {blob:new Blob(data,{type:result.media_type}),job,source};
+            return {blob:new Blob(data,{type:result.media_type}),job,source,sheet:result.sheet};
         }
         if(result.state!=='pending'){
             throw diagnostic(operation,'invalid-result',null,'The preview sent an invalid render status.',source,job);
@@ -159,9 +159,10 @@ async function paint(canvas,blob) {
 }
 
 async function paintMap(canvas,kind,settings) {
-    const {blob,job,source}=await renderMap(kind,settings);
+    const {blob,job,source,sheet}=await renderMap(kind,settings);
     try {
         await paint(canvas,blob);
+        return sheet;
     }catch{
         throw diagnostic(`/${kind}`,'decode',null,'The browser could not draw the returned map.',source,job);
     }
@@ -201,9 +202,8 @@ async function task(fn) {
 }
 async function preview(p=payload()) {
     if(!$('style').value)throw Error('Choose a print style first.');
-    const s=await (await request('/sheet',p)).json();
     $('printpanel').hidden=false;
-    await paintMap($('preview'),'preview',p);
+    const s=await paintMap($('preview'),'preview',p);
     last=p;
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
     $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
@@ -260,7 +260,7 @@ $('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(co
 refreshPresets();
 const view=$('viewport');
 const viewImage=$('viewimage');
-let viewZoom=1.5,viewLast=null,viewStart=null,zoomTimer=null;
+let viewZoom=2,viewLast=null,viewStart=null,zoomTimer=null;
 
 function setPrintRectangle(zoom) {
     const pct=100/zoom;
@@ -270,7 +270,7 @@ function setPrintRectangle(zoom) {
 
 function navigationSettings(p) {
     return {...p,base:baseCatalog.some(item=>item.id==='osm'&&item.available)?'osm':p.base,
-        overlays:{},contours:false};
+        overlays:{},contours:false,grid:false};
 }
 
 async function workspace(p=payload()) {
@@ -403,13 +403,21 @@ const styles = {
 $('style').onchange=()=>{
     const style=styles[$('style').value];
     if(!style)return;
-    $('base').value=style.base;
+    if($('base').value!==style.base)return;
     for(const input of document.querySelectorAll('#overlays input[type=checkbox]')){
         const opacity=style.overlays[input.value];
         input.checked=!input.disabled && opacity!==undefined;
         if(input.checked)$(input.value+'-opacity').value=opacity*100;
     }
     task(()=>preview());
+};
+
+$('base').onchange=()=>{
+    $('style').value='';
+    $('preview').hidden=true;
+    last=null;
+    $('summary').textContent='Choose a print style for this source.';
+    updateStyles();
 };
 
 async function checkSources() {
@@ -451,26 +459,30 @@ const startup=$('startup-map');
 const startupReady=startup?paint(viewImage,new Blob(
     [decodeBytes(JSON.parse(startup.textContent))],{type:'image/jpeg'}
 )).then(()=>{
-    const p={...payload(),base:'osm',overlays:{}};
+    const p={...payload(),base:'osm',overlays:{},grid:false};
     viewLast={p,zoom:viewZoom};
     $('printrect').hidden=false;
     setPrintRectangle(viewZoom);
-    $('viewstatus').textContent='OpenStreetMap · View extent 1.50 × print area';
+    $('viewstatus').textContent='OpenStreetMap · View extent 2.00 × print area';
     $('summary').textContent='Select Update preview to render the print sheet.';
 }).catch(()=>{
     console.warn('Map Print Studio: startup image could not be decoded');
 }):Promise.resolve();
 
-Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
+function updateStyles(){
     for(const option of $('style').options){
         const style=styles[option.value];
         if(!style)continue;
         const base=[...$('base').options].find(option=>option.value===style.base);
-        option.disabled=!base || base.disabled || Object.keys(style.overlays).some(layer=>{
+        option.disabled=!base || base.disabled || style.base!==$('base').value || Object.keys(style.overlays).some(layer=>{
             const control=$(layer+'-opacity');
             return !control || control.disabled;
         });
     }
+}
+
+Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
+    updateStyles();
     return task(async()=>{
         if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(navigationSettings(payload()))){
             await workspace();
