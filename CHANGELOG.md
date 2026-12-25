@@ -65,3 +65,9 @@
 ## 2026-12-25 — Compact print preview delivery
 
 - Deliver a compact on-screen preview in a single HTML response. Keep chunked delivery as a fallback and retain full resolution for PDF export.
+
+## 2026-12-25 — Native print links and consistent navigation detail
+
+- Show a direct PDF download link as soon as the server finishes rendering. Keep the existing chunked download available.
+- Offer a direct JPEG preview link and use a native image when the preview browser accepts it, with the canvas display as a fallback.
+- Render live navigation at the same raster width as the preloaded map so labels and line weights remain consistent on phones.

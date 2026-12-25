@@ -119,6 +119,11 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
             continue;
         }
         if(result.state==='ready'){
+            if(kind==='pdf'){
+                const link=$('directpdf');
+                link.href=`/print-file/${job}/map.pdf`;
+                link.hidden=false;
+            }
             if(kind==='preview'){
                 try {
                     const response=await request(`/print-view/${job}/${newAttempt()}`,undefined,
@@ -176,6 +181,18 @@ async function paintMap(canvas,kind,settings) {
     const {blob,job,source,sheet}=await renderMap(kind,settings);
     try {
         await paint(canvas,blob);
+        if(kind==='preview'){
+            const link=$('directpreview');
+            link.href=`/print-image/${job}/${newAttempt()}`;
+            link.hidden=false;
+            const photo=$('previewphoto');
+            photo.hidden=true;
+            const url=link.href;
+            photo.onload=()=>{if(photo.src===url&&!canvas.hidden)photo.hidden=false;};
+            photo.onerror=()=>{photo.hidden=true;};
+            photo.src=url;
+            canvas.scrollIntoView({block:'nearest'});
+        }
         return sheet;
     }catch{
         throw diagnostic(`/${kind}`,'decode',null,'The browser could not draw the returned map.',source,job);
@@ -250,7 +267,14 @@ $('pluscode').onkeydown=event=>{
 $('download').onclick=()=>task(async()=>{
     if(!$('style').value)throw Error('Choose a print style first.');
     if(!$('settings').reportValidity())return;
-    const {blob}=await renderMap('pdf',payload());
+    $('directpdf').hidden=true;
+    $('savepdf').hidden=true;
+    const {blob}=await renderMap('pdf',payload()).catch(error=>{
+        if(!$('directpdf').hidden&&!operationController?.signal.aborted){
+            throw Error(`${error.message} Use Open PDF download link in a regular browser.`);
+        }
+        throw error;
+    });
     const source=URL.createObjectURL(blob);
     const link=$('savepdf');
     if(link.href.startsWith('blob:'))URL.revokeObjectURL(link.href);
@@ -293,7 +317,7 @@ async function workspace(p=payload()) {
     const previous=$('viewstatus').textContent;
     $('viewstatus').textContent=`Loading ${sourceLabels[p.base||p.mode]}…`;
     try {
-        const width=Math.max(360,Math.min(900,Math.round(view.clientWidth*1.25)));
+        const width=900;
         await paintMap(viewImage,'viewport',{...p,zoom,width,navigation:true});
     }catch(error){
         $('viewstatus').textContent=operationController?.signal.aborted?previous:error.message;
