@@ -1,4 +1,4 @@
-Pillow
+Pillow>=10.1
 pyproj
 reportlab
 PyMuPDF
@@ -7,7 +7,7 @@ rasterio
 numpy
 
 fiona
-shapely
+shapely>=2.1
 contourpy
 fastapi
 uvicorn

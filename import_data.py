@@ -23,7 +23,7 @@ def build(manifest):
         inv=inspect(entry['path']); layer=next((x for x in inv['layers'] if x['layer']==entry['layer']),None)
         if not layer or not layer['crs']: raise ValueError('Missing layer or CRS')
         if entry['dataset'] not in ('grpk','osm'): raise ValueError('Unknown dataset group')
-        if entry['category'] not in ('roads','tracks','names','buildings','water','forest'): raise ValueError('Unknown category')
+        if entry['category'] not in ('roads','tracks','names','buildings','water','forest','wetlands','compartments'): raise ValueError('Unknown category')
         if not entry.get('attribution'): raise ValueError('Attribution required')
         spec={k:entry[k] for k in ('layer','kind','name_field','class_field','include_classes','exclude_classes') if k in entry};spec['path']=inv['path']
         for k in ('name_field','class_field'):

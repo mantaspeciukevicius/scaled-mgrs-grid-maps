@@ -9,7 +9,7 @@ services:
       MAP_CONFIG: /config/config.json
       ALLOW_REMOTE: "${ALLOW_REMOTE:-0}"
     volumes:
-      - ./config.json:/config/config.json:ro
+      - ${MAP_CONFIG_FILE:-./config.json}:/config/config.json:ro
       - ${MAP_DATA:-./data}:/data:ro
     read_only: true
     tmpfs:
