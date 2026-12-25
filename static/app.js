@@ -187,20 +187,9 @@ async function paintMap(canvas,kind,settings) {
     try {
         if(kind==='preview'){
             const link=$('directpreview');
-            const photo=$('previewphoto');
             link.href=`/print-image/${job}/${newAttempt()}`;
             link.hidden=false;
             await paint(canvas,blob);
-            photo.hidden=true;
-            const url=link.href;
-            photo.onload=()=>{
-                if(photo.src===url && link.href===url && !canvas.hidden){
-                    photo.hidden=false;
-                    canvas.hidden=true;
-                }
-            };
-            photo.onerror=()=>{photo.hidden=true;};
-            photo.src=url;
             $('stage').scrollIntoView({block:'nearest'});
         } else {
             await paint(canvas,blob);
@@ -245,7 +234,6 @@ async function task(fn) {
 }
 function clearPrintImage() {
     $('preview').hidden=true;
-    $('previewphoto').hidden=true;
     $('directpreview').hidden=true;
     $('directpreview').removeAttribute('href');
 }
@@ -304,9 +292,6 @@ $('download').onclick=()=>task(async()=>{
 $('preview').onpointerdown=e=>{if(busy||!last)return;start=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);};
 $('preview').onpointercancel=()=>{start=null;};
 $('preview').onpointerup=e=>{if(!start||!last)return;const [x,y]=start;start=null;const r=e.currentTarget.getBoundingClientRect();const pw=last.paper==='A4'?210:297,ph=last.paper==='A4'?297:420;const w=last.landscape?ph:pw,h=last.landscape?pw:ph;const dx=(x-e.clientX)/r.width*w/(w-20),dy=(e.clientY-y)/r.height*h/(h-30);if(Math.abs(dx)+Math.abs(dy)<.005)return;task(async()=>{const p=await(await request(`/move/${newAttempt()}`,{...last,east_fraction:dx,north_fraction:dy},'application/json','/move')).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview({...last,...p});});};
-for(const event of ['onpointerdown','onpointerup','onpointercancel']){
-    $('previewphoto')[event]=$('preview')[event];
-}
 const healthReady=request('/health').then(r=>r.json()).then(h=>{$('health').textContent=`v${h.version} | ${h.remote_enabled?'Remote enabled':'Local only'}`;for(const o of $('mode').options){if(['aerial','topo','detail','hybrid'].includes(o.value)&&!h.remote_enabled)o.disabled=true;if(['local','hybrid'].includes(o.value)&&!h.local_configured)o.disabled=true;}});
 
 const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{baseCatalog=c.bases;for(const b of c.bases){const o=new Option(({blank:'Blank',aerial:'ORT10LT',aerial2:'ORT2LT',topo:'TOP50LKS',detail:'GRPK (Geoportal)',osm:'OpenStreetMap',grpk_local:'GRPK (local)'})[b.id],b.id);o.disabled=!b.available;$('base').add(o);}for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}if(c.bases.some(b=>b.id==='osm'&&b.available))$('base').value='osm';});
