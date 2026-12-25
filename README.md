@@ -21,7 +21,9 @@ Cloudflare may ask you to complete a browser check.
    measure the calibration ruler. A kilometre measures 20 mm at 1:50,000 or
    40 mm at 1:25,000.
 
-The white PDF footer shows the **north reference** for the sheet centre. GN is grid
+The grid edges show two-digit MGRS kilometre labels. The white PDF footer
+shows the **centre MGRS** at 10 m precision (for example, `35U LA 1234 1234`)
+and the **north reference** for the sheet centre. GN is grid
 north, TN is true north, and MN is magnetic north. The date beside WMM2025 is
 the magnetic-model calculation date. **Map year** in the footer identifies
 a known source edition or extract year. Optional local `source_years` entries
