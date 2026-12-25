@@ -7,6 +7,7 @@ services:
       - "${MAP_BIND:-127.0.0.1}:${MAP_PORT:-8769}:8000"
     environment:
       MAP_CONFIG: /config/config.json
+      MAP_STARTUP_IMAGE: "${MAP_STARTUP_IMAGE:-}"
       ALLOW_REMOTE: "${ALLOW_REMOTE:-0}"
     volumes:
       - ${MAP_CONFIG_FILE:-./config.json}:/config/config.json:ro

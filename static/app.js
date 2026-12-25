@@ -1,30 +1,34 @@
 'use strict';
-const $=id=>document.getElementById(id);let busy=false,last=null,url=null,start=null;
+const $=id=>document.getElementById(id);let busy=false,last=null,start=null,baseCatalog=[];
 const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:$('paper').value,landscape:$('orientation').value==='landscape',scale:Number($('scale').value),mode:$('mode').value,grid:$('grid').checked,contours:$('contours').checked,interval:Number($('interval').value),...($('base').value==='legacy'?{}:{base:$('base').value,overlays:Object.fromEntries([...document.querySelectorAll('#overlays input[type=checkbox]:checked')].map(e=>[e.value,Number($(e.value+'-opacity').value)/100]))})});
 const routeLabels={
     '/health':'Service status','/sources':'Map sources','/sheet':'Print settings',
     '/preview':'Print preview','/viewport':'Navigation map','/pdf':'PDF download',
     '/move':'Move map','/coordinates/decode':'MGRS search',
 };
-let sameOriginImages=false;
+const sourceLabels={
+    blank:'Blank', aerial:'ORT10LT', aerial2:'ORT2LT', topo:'TOP50LKS',
+    detail:'GRPK (Geoportal)', osm:'OpenStreetMap', grpk_local:'GRPK (local)',
+    local:'Local vectors', hybrid:'ORT10LT hybrid', calibration:'Calibration',
+};
 
 function requestUrl(path,data) {
     return data===undefined?path:`${path}?${new URLSearchParams({settings:JSON.stringify(data)})}`;
 }
 
-function diagnostic(path,type,response,detail) {
+function diagnostic(path,type,response,detail,source,job) {
     const id=response?.headers.get('X-Request-ID');
-    console.error('Map Print Studio', {path,type,status:response?.status,requestId:id});
+    console.error('Map Print Studio', {path,type,source,status:response?.status,requestId:id,job});
     const status=response? ` (HTTP ${response.status}${id?`, request ${id}`:''})`:'';
-    return new Error(`${routeLabels[path]}${status}: ${detail}`);
+    return new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
 }
 
-async function request(path,data,expected='application/json') {
+async function request(path,data,expected='application/json',operation=path,source,query,job) {
     let response;
     try {
-        response=await fetch(requestUrl(path,data),{cache:'no-store'});
+        response=await fetch(requestUrl(path,data)+(query||''),{cache:'no-store'});
     } catch {
-        throw diagnostic(path,'network',null,'Could not reach the service through this preview.');
+        throw diagnostic(operation,'network',null,'Could not reach the service through this preview.',source,job);
     }
     const type=response.headers.get('Content-Type')||'';
     if(!response.ok){
@@ -32,45 +36,62 @@ async function request(path,data,expected='application/json') {
         const reason=response.status===403&&!body?.detail
             ?'Access was blocked. Reload the preview or reopen the server connection.'
             :body?.detail||response.statusText||'Request failed.';
-        throw diagnostic(path,'http',response,typeof reason==='string'?reason:JSON.stringify(reason));
+        throw diagnostic(operation,'http',response,typeof reason==='string'?reason:JSON.stringify(reason),source||sourceLabels[data?.base||data?.mode],job);
     }
     if(!type.includes(expected)){
-        throw diagnostic(path,'content-type',response,`Expected ${expected}, received ${type||'an unspecified content type'}.`);
+        throw diagnostic(operation,'content-type',response,`Expected ${expected}, received ${type||'an unspecified content type'}.`,source,job);
     }
     return response;
 }
 
-async function decodeImage(source) {
-    const image=new Image();
-    image.src=source;
-    await image.decode();
+function decodeBytes(encoded) {
+    return Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
 }
 
-async function mapImage(path,data) {
-    const direct=requestUrl(path,data);
-    if(!sameOriginImages){
-        const response=await request(path,data,'image/png');
-        const objectUrl=URL.createObjectURL(await response.blob());
-        try {
-            await decodeImage(objectUrl);
-            return objectUrl;
-        } catch {
-            URL.revokeObjectURL(objectUrl);
-            console.warn('Map Print Studio', {path,type:'blob-image-unavailable',requestId:response.headers.get('X-Request-ID')});
+async function renderMap(kind,settings) {
+    const operation=`/${kind}`;
+    const source=sourceLabels[settings.base||settings.mode];
+    const start=await request(`/map-render/start/${kind}`,settings,'application/json',operation,source);
+    const {job}=await start.json();
+    const path=`/map-render/result/${job}`;
+    const get=async query=>(await request(path,undefined,'application/json',operation,source,query,job)).json();
+    const deadline=Date.now()+240000;
+    while(Date.now()<deadline){
+        const result=await get();
+        if(result.state==='ready'){
+            const data=[];
+            for(let offset=0;offset<result.parts;offset+=4){
+                const batch=await Promise.all(Array.from(
+                    {length:Math.min(4,result.parts-offset)},(_,index)=>get(`?part=${offset+index}`)
+                ));
+                data.push(...batch.map(part=>decodeBytes(part.data)));
+            }
+            return {blob:new Blob(data,{type:result.media_type}),job,source};
         }
+        await new Promise(resolve=>setTimeout(resolve,750));
     }
+    throw diagnostic(operation,'timeout',null,'The map did not finish in four minutes.',source,job);
+}
+
+async function paint(canvas,blob) {
+    const image=await createImageBitmap(blob);
     try {
-        await decodeImage(direct);
-        sameOriginImages=true;
-        return direct;
-    } catch {
-        const response=await request(path,data,'image/png');
-        throw diagnostic(path,'decode',response,'The browser could not display the map image.');
+        canvas.width=image.width;
+        canvas.height=image.height;
+        canvas.getContext('2d').drawImage(image,0,0);
+        canvas.hidden=false;
+    }finally{
+        image.close();
     }
 }
 
-function releaseImage(source) {
-    if(source?.startsWith('blob:'))URL.revokeObjectURL(source);
+async function paintMap(canvas,kind,settings) {
+    const {blob,job,source}=await renderMap(kind,settings);
+    try {
+        await paint(canvas,blob);
+    }catch{
+        throw diagnostic(`/${kind}`,'decode',null,'The browser could not draw the returned map.',source,job);
+    }
 }
 
 async function task(fn){if(busy)return;if(zoomTimer&&fn!==finishZoom){clearTimeout(zoomTimer);zoomTimer=null;viewZoom=viewLast.zoom;resetViewTransform();}busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);$('status').textContent='Working…';try{await fn();$('status').textContent='Ready';}catch(e){$('status').textContent=e.message;}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);}}
@@ -79,11 +100,7 @@ async function preview(p=payload()) {
     if(viewLast?.zoom!==viewZoom || JSON.stringify(viewLast.p)!==JSON.stringify(p)){
         await workspace(p);
     }
-    const next=await mapImage('/preview',p);
-    releaseImage(url);
-    url=next;
-    $('preview').src=url;
-    $('preview').hidden=false;
+    await paintMap($('preview'),'preview',p);
     last=p;
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
     $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
@@ -92,21 +109,20 @@ $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview(
 $('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview();});
 $('download').onclick=()=>task(async()=>{
     if(!$('settings').reportValidity())return;
-    const p=payload();
-    const source=sameOriginImages?requestUrl('/pdf',p)
-        :URL.createObjectURL(await (await request('/pdf',p,'application/pdf')).blob());
+    const {blob}=await renderMap('pdf',payload());
+    const source=URL.createObjectURL(blob);
     const link=document.createElement('a');
     link.href=source;
     link.download='map.pdf';
     link.click();
-    setTimeout(()=>releaseImage(source),10000);
+    setTimeout(()=>URL.revokeObjectURL(source),10000);
 });
 $('preview').onpointerdown=e=>{if(busy||!last)return;start=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);};
 $('preview').onpointercancel=()=>{start=null;};
 $('preview').onpointerup=e=>{if(!start||!last)return;const [x,y]=start;start=null;const r=e.currentTarget.getBoundingClientRect();const pw=last.paper==='A4'?210:297,ph=last.paper==='A4'?297:420;const w=last.landscape?ph:pw,h=last.landscape?pw:ph;const dx=(x-e.clientX)/r.width*w/(w-20),dy=(e.clientY-y)/r.height*h/(h-30);if(Math.abs(dx)+Math.abs(dy)<.005)return;task(async()=>{const p=await(await request('/move',{...last,east_fraction:dx,north_fraction:dy})).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview({...last,...p});});};
 const healthReady=request('/health').then(r=>r.json()).then(h=>{$('health').textContent=`v${h.version} | ${h.remote_enabled?'Remote enabled':'Local only'}`;for(const o of $('mode').options){if(['aerial','topo','detail','hybrid'].includes(o.value)&&!h.remote_enabled)o.disabled=true;if(['local','hybrid'].includes(o.value)&&!h.local_configured)o.disabled=true;}});
 
-const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{for(const b of c.bases){const o=new Option(({blank:'Blank',aerial:'ORT10LT',aerial2:'ORT2LT',topo:'TOP50LKS',detail:'GRPK (Geoportal)',osm:'OpenStreetMap',grpk_local:'GRPK (local)'})[b.id],b.id);o.disabled=!b.available;$('base').add(o);}for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}if(c.bases.some(b=>b.id==='osm'&&b.available))$('base').value='osm';});
+const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{baseCatalog=c.bases;for(const b of c.bases){const o=new Option(({blank:'Blank',aerial:'ORT10LT',aerial2:'ORT2LT',topo:'TOP50LKS',detail:'GRPK (Geoportal)',osm:'OpenStreetMap',grpk_local:'GRPK (local)'})[b.id],b.id);o.disabled=!b.available;$('base').add(o);}for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}if(c.bases.some(b=>b.id==='osm'&&b.available))$('base').value='osm';});
 
 const presetKey='map-print-studio-presets-v12';
 function saved(){try{return JSON.parse(localStorage.getItem(presetKey)||'{}');}catch{return {};}}
@@ -117,7 +133,7 @@ $('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(co
 refreshPresets();
 const view=$('viewport');
 const viewImage=$('viewimage');
-let viewZoom=1.5,viewUrl=null,viewLast=null,viewStart=null,zoomTimer=null;
+let viewZoom=1.5,viewLast=null,viewStart=null,zoomTimer=null;
 
 function setPrintRectangle(zoom) {
     const pct=100/zoom;
@@ -127,16 +143,12 @@ function setPrintRectangle(zoom) {
 
 async function workspace(p=payload()) {
     const zoom=viewZoom;
-    const next=await mapImage('/viewport',{...p,zoom});
-    releaseImage(viewUrl);
-    viewUrl=next;
-    viewImage.src=next;
-    viewImage.hidden=false;
+    await paintMap(viewImage,'viewport',{...p,zoom});
     $('printrect').hidden=false;
     viewImage.style.transform='';
     viewLast={p,zoom};
     setPrintRectangle(zoom);
-    $('viewstatus').textContent=`View extent ${zoom.toFixed(2)} × print area`;
+    $('viewstatus').textContent=`${sourceLabels[p.base||p.mode]} · View extent ${zoom.toFixed(2)} × print area`;
 }
 
 function resetViewTransform() {
@@ -258,7 +270,53 @@ $('style').onchange=()=>{
     task(()=>preview());
 };
 
-Promise.all([healthReady,sourcesReady]).then(()=>{
+async function checkSources() {
+    const list=$('sourcechecklist');
+    const status=$('sourcecheckstatus');
+    const p=payload();
+    const rows=baseCatalog.map(base=>{
+        const row=document.createElement('li');
+        const label=sourceLabels[base.id];
+        row.textContent=`${label}: ${base.available?'Waiting':'Disabled'}`;
+        return {base,row,label};
+    });
+    list.replaceChildren(...rows.map(item=>item.row));
+    status.textContent=`Checking at ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}…`;
+    let passed=0,failed=0;
+    for(const {base,row,label} of rows){
+        if(!base.available)continue;
+        row.textContent=`${label}: Checking…`;
+        try {
+            const {blob,job}=await renderMap('viewport',{...p,base:base.id,overlays:{},width:320,zoom:1.5});
+            const image=await createImageBitmap(blob);
+            image.close();
+            row.textContent=`${label}: Rendered [map job ${job}]`;
+            passed++;
+        }catch(error){
+            row.textContent=`${label}: ${error.message}`;
+            failed++;
+        }
+    }
+    status.textContent=`${passed} rendered, ${failed} failed at ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+}
+
+$('checksources').onclick=()=>task(checkSources);
+
+const startup=$('startup-map');
+const startupReady=startup?paint(viewImage,new Blob(
+    [decodeBytes(JSON.parse(startup.textContent))],{type:'image/jpeg'}
+)).then(()=>{
+    const p={...payload(),base:'osm',overlays:{}};
+    viewLast={p,zoom:viewZoom};
+    $('printrect').hidden=false;
+    setPrintRectangle(viewZoom);
+    $('viewstatus').textContent='OpenStreetMap · View extent 1.50 × print area';
+    $('summary').textContent='Select Update preview to render the print sheet.';
+}).catch(()=>{
+    console.warn('Map Print Studio: startup image could not be decoded');
+}):Promise.resolve();
+
+Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
     for(const option of $('style').options){
         const style=styles[option.value];
         if(!style)continue;
@@ -268,5 +326,9 @@ Promise.all([healthReady,sourcesReady]).then(()=>{
             return !control || control.disabled;
         });
     }
-    return task(()=>preview());
+    return task(async()=>{
+        if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(payload())){
+            await workspace();
+        }
+    });
 }).catch(error=>{ $('status').textContent=error.message; });

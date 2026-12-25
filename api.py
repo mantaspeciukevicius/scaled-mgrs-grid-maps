@@ -1,10 +1,11 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
-import io,json,logging,os,tempfile,threading,time
+import base64,io,json,logging,os,tempfile,threading,time
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI,HTTPException,Query,Request
-from fastapi.responses import Response
+from fastapi.responses import HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from render import geometry,mosaic,pdf,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
 from compose_map import compose
@@ -26,7 +27,8 @@ async def log_request(request:Request,call_next):
         response.headers['Referrer-Policy']='no-referrer'
         return response
     finally:
-        if request.url.path!='/health' or status>=400:
+        path=request.url.path
+        if status>=400 or (path!='/health' and not path.startswith('/map-render/result/')):
             logger.info('request id=%s method=%s path=%s status=%s ms=%.0f',
                         request_id,request.method,request.url.path,status,
                         (time.perf_counter()-started)*1000)
@@ -158,7 +160,6 @@ def preview(s:Sheet,request:Request):return render_request(s,True,request.state.
 def download(s:Sheet,request:Request):return render_request(s,False,request.state.request_id)
 
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
 from pyproj import Transformer
 class Move(Sheet):
     east_fraction:float=Field(ge=-2,le=2)
@@ -173,10 +174,20 @@ def move(s:Move):
     return {'lat':lat,'lon':lon}
 app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
 @app.get('/',include_in_schema=False)
-def home():return FileResponse(Path(__file__).parent/'static/index.html',headers={'Cache-Control':'no-cache'})
+def home():
+    html=(Path(__file__).parent/'static/index.html').read_text(encoding='utf-8')
+    configured_path=os.getenv('MAP_STARTUP_IMAGE')
+    if configured_path and 'osm' in config().get('vector_groups',{}):
+        path=Path(configured_path)
+        if path.is_file() and path.stat().st_size<=512*1024:
+            encoded=base64.b64encode(path.read_bytes()).decode('ascii')
+            html=html.replace('<!--STARTUP_MAP-->',
+                              f'<script type="application/json" id="startup-map">"{encoded}"</script>')
+    return HTMLResponse(html,headers={'Cache-Control':'no-store'})
 
 class View(Sheet):
     zoom:float=Field(1.5,ge=0.5,le=4)
+    width:int=Field(900,ge=256,le=900)
 @app.post('/viewport')
 def viewport(s:View,request:Request):
     from PIL import Image,ImageDraw
@@ -185,7 +196,7 @@ def viewport(s:View,request:Request):
         pw,ph,w,h,sr,b,_,_=geom(s)
         x,y=(b[0]+b[2])/2,(b[1]+b[3])/2
         dx,dy=(b[2]-b[0])*s.zoom/2,(b[3]-b[1])*s.zoom/2
-        bounds=(x-dx,y-dy,x+dx,y+dy); W=900; H=round(W*h/w)
+        bounds=(x-dx,y-dy,x+dx,y+dy); W=s.width; H=round(W*h/w)
         im,attr=image(s,(pw,ph,w,h,sr,bounds,W,H))
         if im is None:
             im=Image.new('RGB',(W,H),'#e9eee7');d=ImageDraw.Draw(im);d.text((12,12),'CALIBRATION ONLY - NO MAP DATA',fill='black')
@@ -230,3 +241,83 @@ def download_get(request:Request,settings:str=Query(max_length=4096)):
 @app.get('/viewport',include_in_schema=False)
 def viewport_get(request:Request,settings:str=Query(max_length=4096)):
     return viewport(parse_settings(View,settings),request)
+
+# Short JSON responses let the browser render through previews that time out
+# slow HTTP requests or reject binary responses.
+jobs={}
+jobs_lock=threading.Lock()
+executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-render')
+CHUNK_SIZE=96*1024
+JOB_TTL=180
+RenderKind=Literal['viewport','preview','pdf']
+
+
+def render_job(job_id,kind,settings,request):
+    source=settings.base or settings.mode
+    started=time.perf_counter()
+    try:
+        if kind=='viewport':
+            response=viewport(settings,request)
+        else:
+            response=render_request(settings,kind=='preview',request.state.request_id)
+        result={'body':response.body,'media_type':response.media_type,'status':200}
+    except HTTPException as error:
+        result={'detail':error.detail,'status':error.status_code}
+    except Exception:
+        logger.exception('map job failure id=%s kind=%s source=%s',job_id,kind,source)
+        result={'detail':'Map rendering failed','status':502}
+    with jobs_lock:
+        jobs[job_id].update(result,finished=time.monotonic())
+    logger.info('map job id=%s kind=%s source=%s status=%s ms=%.0f',
+                job_id,kind,source,result['status'],(time.perf_counter()-started)*1000)
+
+
+@app.get('/map-render/start/{kind}',include_in_schema=False)
+def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4096)):
+    model=View if kind=='viewport' else Sheet
+    parsed=parse_settings(model,settings)
+    job_id=request.state.request_id
+    with jobs_lock:
+        now=time.monotonic()
+        for key in list(jobs):
+            finished=jobs[key].get('finished')
+            if finished is not None and now-finished>JOB_TTL:
+                del jobs[key]
+        if sum('finished' not in job for job in jobs.values())>=2:
+            raise HTTPException(429,'Map renderer is busy. Try again shortly.')
+        # Bound retained raster/PDF results on this single-user LarkBox.
+        retained=sum(len(job.get('body',b'')) for job in jobs.values())
+        for key in list(jobs):
+            if len(jobs)<24 and retained<=96*1024*1024:
+                break
+            if 'finished' in jobs[key]:
+                retained-=len(jobs[key].get('body',b''))
+                del jobs[key]
+        jobs[job_id]={}
+        executor.submit(render_job,job_id,kind,parsed,request)
+    return JSONResponse({'job':job_id},status_code=202,headers={'Cache-Control':'no-store'})
+
+
+@app.get('/map-render/result/{job_id}',include_in_schema=False)
+def render_result(job_id:str,part:int|None=Query(default=None,ge=0)):
+    if len(job_id)!=12 or any(char not in '0123456789abcdef' for char in job_id):
+        raise HTTPException(404,'Map job not found')
+    with jobs_lock:
+        job=jobs.get(job_id)
+        if job is None or ('finished' in job and time.monotonic()-job['finished']>JOB_TTL):
+            raise HTTPException(404,'Map job expired or not found')
+        if 'finished' not in job:
+            result={'state':'pending'}
+        elif job['status']!=200:
+            return JSONResponse({'detail':job['detail'],'job':job_id},status_code=job['status'],
+                                headers={'Cache-Control':'no-store'})
+        else:
+            body=job['body']
+            parts=(len(body)+CHUNK_SIZE-1)//CHUNK_SIZE
+            if part is None:
+                result={'state':'ready','parts':parts,'media_type':job['media_type']}
+            else:
+                if part>=parts:raise HTTPException(416,'Map image part is out of range')
+                chunk=body[part*CHUNK_SIZE:(part+1)*CHUNK_SIZE]
+                result={'data':base64.b64encode(chunk).decode('ascii')}
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
