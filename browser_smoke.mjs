@@ -26,7 +26,7 @@ if (restricted) {
             return;
         }
         const mapJob=target.pathname.startsWith('/map-render/');
-        const pdfStart=target.pathname.startsWith('/map-render/start/pdf/');
+        const pdfStart=target.pathname.startsWith('/map-render/start/exports/');
         if(!allSources && pdfStart && !blockedPrint.start++){
             response.writeHead(403,'Blocked');
             response.end('Blocked');
@@ -214,8 +214,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         proof.dispatchEvent(new PointerEvent('pointercancel',pointer));
         assert(el('previewdrag').hidden,'Cancelling a drag did not restore the sheet');
         assert(el('mode').hidden&&el('mode').getBoundingClientRect().width===0,'Legacy map mode is visible');
-        assert(!el('fullimage').hidden&&el('fullimage').getBoundingClientRect().left>el('directpreview').getBoundingClientRect().left,
-            'Full-size PNG link is missing from the right side of the preview links');
+        assert(el('fullimage').hidden&&el('download').hidden&&el('directpdf').hidden,'Export links appeared before preparation');
         const image=await fetch(el('directpreview').href);
         assert(image.ok && image.headers.get('content-type').includes('image/jpeg'),'Direct preview image failed');
         window.fetch=fetchWithNoSheet;
@@ -254,18 +253,22 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         for(let i=0;i<60&&el('checksources').disabled;i++)await new Promise(resolve=>setTimeout(resolve,50));
         assert(!el('checksources').disabled && el('sourcecheckstatus').textContent.startsWith('Stopped.'),'Stopping did not unlock the map checks');
         window.fetch=originalFetch;
-        let download;
-        HTMLAnchorElement.prototype.click=function() {
-            if(this.download==='map.pdf')download=fetch(this.href).then(response=>response.arrayBuffer());
-        };
-        el('download').click();
+        el('preparefiles').click();
+        assert(!el('exportprogress').hidden&&el('download').hidden&&el('directpdf').hidden&&el('fullimage').hidden,
+            'Pending exports exposed a link or skipped loading feedback');
         await ready();
-        assert(download,'PDF download did not start');
-        assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
-        assert(!el('savepdf').hidden && el('savepdf').href.startsWith('blob:'),'Manual PDF save link is missing');
+        assert(el('exportprogress').hidden&&!el('download').hidden&&!el('directpdf').hidden&&!el('fullimage').hidden,
+            'Completed exports did not reveal the links');
+        assert(el('fullimage').getBoundingClientRect().left>el('directpreview').getBoundingClientRect().left,
+            'Full-size PNG link is missing from the right side of the preview links');
         const native=await fetch(el('directpdf').href);
-        assert(native.ok && native.headers.get('content-disposition')?.includes('attachment'),'Direct PDF attachment failed');
+        assert(native.ok&&native.headers.get('content-disposition')?.includes('attachment'),'Direct PDF attachment failed');
         assert(new TextDecoder().decode((await native.arrayBuffer()).slice(0,5))==='%PDF-','Direct download is not a PDF');
+        const png=await fetch(el('fullimage').href);
+        assert(png.ok&&png.headers.get('content-type').includes('image/png'),'Full-size image is not a PNG');
+        const fullImage=await createImageBitmap(await png.blob());
+        assert(fullImage.width>=2480,'Full-size image does not have print resolution');
+        fullImage.close();
         el('pluscode').value='Labanoras';
         el('searchplus').click();
         await ready();
@@ -367,18 +370,11 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     await ready();
     assert(!el('preview').hidden,'Update preview did not restore the sheet');
     window.fetch=originalFetch;
-    let downloaded;
-    const originalClick=HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click=function() {
-        if(this.download==='map.pdf')downloaded=fetch(this.href).then(response=>response.arrayBuffer());
-        else originalClick.call(this);
-    };
-    el('download').click();
+    el('preparefiles').click();
     await ready();
-    assert(downloaded,'Browser did not start a PDF download');
-    const pdf=await downloaded;
+    assert(!el('download').hidden,'Browser did not expose a PDF download');
+    const pdf=await (await fetch(el('download').href)).arrayBuffer();
     assert(new TextDecoder().decode(pdf.slice(0,5))==='%PDF-','Download body is not a PDF');
-    HTMLAnchorElement.prototype.click=originalClick;
     return 'PASS OSM default, preview, navigation zoom, MGRS search, forest preset, saved settings, drag without preview render, batched wheel zoom, keyboard pan, PDF download';
 })()`});
 if(check.exceptionDetails || errors.length) {

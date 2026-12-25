@@ -101,11 +101,6 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
         start=await startRequest();
     }
     const {job}=await start.json();
-    if(kind==='pdf'){
-        const link=$('directpdf');
-        link.href=`/print-file/${job}/map.pdf`;
-        link.hidden=false;
-    }
     const path=`/map-render/result/${job}`;
     const get=async (suffix='',query)=>(await request(path+suffix,undefined,'application/json',operation,source,query,job)).json();
     const deadline=Date.now()+timeout;
@@ -124,11 +119,6 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
             continue;
         }
         if(result.state==='ready'){
-            if(kind==='pdf'){
-                const link=$('directpdf');
-                link.href=`/print-file/${job}/map.pdf`;
-                link.hidden=false;
-            }
             if(kind==='preview'){
                 try {
                     const response=await request(`/print-view/${job}/${newAttempt()}`,undefined,
@@ -237,8 +227,7 @@ function clearPrintImage() {
     printContext=null;
     dragCanvas.hidden=true;
     $('preview').hidden=true;
-    $('fullimage').hidden=true;
-    $('fullimage').removeAttribute('href');
+    clearExportLinks();
     $('directpreview').hidden=true;
     $('directpreview').removeAttribute('href');
 }
@@ -251,8 +240,7 @@ async function preview(p=payload()) {
     showCentre(p.lat,p.lon);
     last=p;
     $('previewprompt').hidden=true;
-    $('fullimage').href='#printpanel';
-    $('fullimage').hidden=false;
+    clearExportLinks();
     preparePrintDrag(s);
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
     $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
@@ -315,49 +303,73 @@ $('pluscode').onkeydown=event=>{
         task(locatePlusCode);
     }
 };
-$('fullimage').onclick=event=>{
-    const link=event.currentTarget;
-    if(link.pathname.startsWith('/print-file/'))return;
-    event.preventDefault();
-    if(busy||!last)return;
-    const pending=window.open('about:blank','_blank');
-    if(pending){
-        pending.opener=null;
-        pending.document.body.textContent='Starting full-size PNG…';
+function clearExportLinks() {
+    for(const id of ['fullimage','directpdf','download']){
+        $(id).hidden=true;
+        $(id).removeAttribute('href');
     }
-    const settings=last;
+    $('preparefiles').hidden=false;
+}
+
+$('settings').addEventListener('change',event=>{
+    if(event.target.matches('#lat,#lon,#paper,#orientation,#scale,#contours,#grid,#interval,#base,#style,#overlays input')){
+        clearExportLinks();
+    }
+});
+
+$('preparefiles').onclick=()=>{
+    if(!$('settings').reportValidity())return;
     task(async()=>{
-        try {
-            const response=await request(`/map-render/start/png/${newAttempt()}`,settings,'application/json','/png');
+        const settings=payload();
+        clearExportLinks();
+        $('preparefiles').hidden=true;
+        $('exportprogress').hidden=false;
+        $('exportstage').textContent='Preparing print files…';
+        try{
+            if(!last||JSON.stringify(last)!==JSON.stringify(settings))await preview(settings);
+            $('preparefiles').hidden=true;
+            const start=()=>request(`/map-render/start/exports/${newAttempt()}`,settings,'application/json','/pdf');
+            const response=await start().catch(error=>{
+                if(!error.gatewayBlocked)throw error;
+                return start();
+            });
             const {job}=await response.json();
-            link.href=`/print-file/${job}/map.png`;
-            if(pending)pending.location.replace(link.href);
+            const signal=operationController.signal;
+            const deadline=Date.now()+240000;
+            let poll=0,blocked=0;
+            while(Date.now()<deadline){
+                signal.throwIfAborted();
+                let result;
+                try{
+                    const status=await request(`/map-render/result/${job}/poll/${++poll}`,
+                        undefined,'application/json','/pdf',sourceLabels[settings.base||settings.mode],undefined,job);
+                    result=await status.json();
+                    blocked=0;
+                }catch(error){
+                    if(!error.gatewayBlocked||++blocked>3)throw error;
+                }
+                if(result?.state==='ready'){
+                    if(JSON.stringify(payload())!==JSON.stringify(settings)){
+                        throw Error('Print settings changed. Prepare the files again for the new settings.');
+                    }
+                    $('download').href=$('directpdf').href=`/print-file/${job}/map.pdf`;
+                    $('fullimage').href=`/print-file/${job}/map.png`;
+                    for(const id of ['download','directpdf','fullimage'])$(id).hidden=false;
+                    return;
+                }
+                if(result?.stage)$('exportstage').textContent=result.stage+'…';
+                await new Promise(resolve=>setTimeout(resolve,750));
+            }
+            throw Error('Print file preparation timed out. Try again.');
         }catch(error){
-            pending?.close();
+            clearExportLinks();
             throw error;
+        }finally{
+            $('exportprogress').hidden=true;
         }
     });
 };
 
-$('download').onclick=()=>task(async()=>{
-    if(!$('base').value)throw Error('Choose a map source in step 2.');
-    if(!$('style').value)throw Error('Choose a print style in step 2.');
-    if(!$('settings').reportValidity())return;
-    $('directpdf').hidden=true;
-    $('savepdf').hidden=true;
-    const {blob}=await renderMap('pdf',payload()).catch(error=>{
-        if(!$('directpdf').hidden&&!operationController?.signal.aborted){
-            throw Error(`${error.message} Use Open PDF download link in a regular browser.`);
-        }
-        throw error;
-    });
-    const source=URL.createObjectURL(blob);
-    const link=$('savepdf');
-    if(link.href.startsWith('blob:'))URL.revokeObjectURL(link.href);
-    link.href=source;
-    link.hidden=false;
-    link.click();
-});
 const printCanvas=$('preview');
 const dragCanvas=$('previewdrag');
 const printMargin=1.35;

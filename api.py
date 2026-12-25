@@ -148,9 +148,10 @@ def image(s,g):
     im=compose(g,sources,dem,s.interval,base) if sources or dem else base
     attr='; '.join(x for x in [REMOTE_CREDITS.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
     return im,attr
-def render_request(s,preview,request_id,include_margin=False,full_image=False):
+def render_request(s,preview,request_id,include_margin=False,full_image=False,exports=False,stage=None):
     if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
+        if stage:stage("Rendering map")
         g=geom(s,96 if preview else 300)
         margin_image=None
         if include_margin:
@@ -170,11 +171,15 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False):
             p=Path(d)/'map.pdf'
             source=s.base or s.mode
             year=config().get('source_years',{}).get(source)
+            if stage:stage("Creating PDF")
             pdf(p,g,s.scale,s.lat,s.lon,source,im,attr,grid=s.grid,source_year=year)
-            if preview or full_image:
+            if preview or full_image or exports:
+                if stage:stage("Creating full-size PNG")
                 import fitz
-                with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=300 if full_image else 96).tobytes('png')
+                with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=300 if full_image or exports else 96).tobytes('png')
                 response=Response(data,media_type='image/png',headers={'Cache-Control':'no-store'})
+                if exports:
+                    response.print_pdf=p.read_bytes()
                 if margin_image is not None:
                     buffer=io.BytesIO()
                     margin_image.thumbnail((1000,1000))
@@ -325,18 +330,25 @@ executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-render')
 CHUNK_SIZE=96*1024
 JOB_TTL=180
 PDF_JOB_TTL=900
-RenderKind=Literal['viewport','preview','pdf','png']
+RenderKind=Literal['viewport','preview','pdf','png','exports']
 
 
 def render_job(job_id,kind,settings,request):
     source=settings.base or settings.mode
     started=time.perf_counter()
+
+    def update_stage(message):
+        with jobs_lock:
+            jobs[job_id]['stage']=message
+
     try:
         if kind=='viewport':
             response=viewport(settings,request)
         else:
-            response=render_request(settings,kind=='preview',request.state.request_id,include_margin=kind=='preview',full_image=kind=='png')
-        result={'body':response.body,'media_type':response.media_type,'status':200,'full_image':kind=='png'}
+            response=render_request(settings,kind=='preview',request.state.request_id,include_margin=kind=='preview',full_image=kind=='png',
+                                    exports=kind=='exports',stage=update_stage if kind=='exports' else None)
+        result={'body':response.body,'media_type':response.media_type,'status':200,'full_image':kind in ('png','exports')}
+        if kind=='exports':result['print_pdf']=response.print_pdf
         if kind=='preview':
             result['sheet']=sheet(settings)
             result['print_margin']=getattr(response,'print_margin',None)
@@ -367,7 +379,7 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
             raise HTTPException(429,'Map renderer is busy. Try again shortly.')
         # Bound retained raster/PDF results on this single-user LarkBox.
         def retained_bytes(job):
-            return len(job.get('body',b''))+len(job.get('print_margin') or b'')
+            return len(job.get('body',b''))+len(job.get('print_margin') or b'')+len(job.get('print_pdf') or b'')
 
         retained=sum(map(retained_bytes,jobs.values()))
         for key in list(jobs):
@@ -376,7 +388,7 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
             if 'finished' in jobs[key]:
                 retained-=retained_bytes(jobs[key])
                 del jobs[key]
-        jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png') else JOB_TTL}
+        jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,'stage':'Waiting for renderer'}
         executor.submit(render_job,job_id,kind,parsed,request)
     return JSONResponse({'job':job_id},status_code=202,headers={'Cache-Control':'no-store'})
 
@@ -394,7 +406,7 @@ def render_result(job_id:str,part:int|None=None,poll:int|None=None,
         if job is None or ('finished' in job and time.monotonic()-job['finished']>job['ttl']):
             raise HTTPException(404,'Map job expired or not found')
         if 'finished' not in job:
-            result={'state':'pending'}
+            result={'state':'pending','stage':job['stage']}
         elif job['status']!=200:
             return JSONResponse({'detail':job['detail'],'job':job_id},status_code=job['status'],
                                 headers={'Cache-Control':'no-store'})
@@ -480,10 +492,15 @@ def print_file(job_id:str,request:Request):
             )
         if job and job.get('status',200)!=200:
             raise HTTPException(job['status'],job['detail'])
-        if not job or job.get('media_type')!=media_type or (is_png and (job.get('sheet') or not job.get('full_image'))) or time.monotonic()-job['finished']>job['ttl']:
+        body=None
+        if job and time.monotonic()-job['finished']<=job['ttl']:
+            if not is_png and job.get('print_pdf'):
+                body=job['print_pdf']
+            elif job.get('media_type')==media_type and (not is_png or job.get('full_image')):
+                body=job['body']
+        if body is None:
             raise HTTPException(404,f'{label} expired or not found. Generate it again to get a new link.')
-        body=job['body']
-    logger.info('direct PDF served id=%s bytes=%s',job_id,len(body))
+    logger.info('direct %s served id=%s bytes=%s',label,job_id,len(body))
     if is_png:
         return Response(body,media_type=media_type,headers={'Cache-Control':'no-store'})
     return Response(body,media_type=media_type,headers={
