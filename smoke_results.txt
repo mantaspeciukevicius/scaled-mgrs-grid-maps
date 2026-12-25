@@ -1,0 +1,14 @@
+PASS health
+PASS frontend
+PASS sources
+PASS PDF A4 False 25000
+PASS PDF A4 False 50000
+PASS PDF A4 True 25000
+PASS PDF A4 True 50000
+PASS PDF A3 False 25000
+PASS PDF A3 False 50000
+PASS PDF A3 True 25000
+PASS PDF A3 True 50000
+PASS preview
+PASS viewport
+PASS invalid request

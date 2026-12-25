@@ -1,0 +1,31 @@
+INFO:     Started server process [1648]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:18769 (Press CTRL+C to quit)
+INFO:     127.0.0.1:44990 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45002 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45008 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45024 - "GET /sources HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45038 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45040 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45052 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45058 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45064 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45068 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45072 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45086 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45096 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45098 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45110 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45122 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45132 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45140 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45152 - "POST /sheet HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45162 - "POST /pdf HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45168 - "POST /preview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45184 - "POST /viewport HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45194 - "POST /pdf HTTP/1.1" 422 Unprocessable Content
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1648]

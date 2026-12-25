@@ -1,0 +1,1 @@
+{"vectors":[{"path":"/data/osm/lithuania.gpkg","layer":"gis_osm_roads_free_1","dataset":"osm","category":"tracks","kind":"track","class_field":"fclass","include_classes":["track","path","footway"],"attribution":"© OpenStreetMap contributors (ODbL)"}],"dem":null}

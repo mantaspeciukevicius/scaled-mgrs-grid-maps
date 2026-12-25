@@ -1,0 +1,151 @@
+"""Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
+import io,json,os,tempfile,threading
+from pathlib import Path
+from typing import Literal
+from fastapi import FastAPI,HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel,Field,ConfigDict
+from render import geometry,mosaic,pdf,SERVICES
+from compose_map import compose
+from mgrs_lt import encode,decode
+app=FastAPI(title='Map Print Studio',version='0.17.0')
+lock=threading.BoundedSemaphore(1)
+class Sheet(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    lat:float=Field(54.6872,ge=53,le=57)
+    lon:float=Field(25.2797,ge=18,lt=30)
+    paper:Literal['A4','A3']='A4'
+    landscape:bool=True
+    scale:Literal[25000,50000]=25000
+    mode:Literal['calibration','local','aerial','topo','detail','hybrid']='calibration'
+    base:Literal['blank','aerial','aerial2','topo','detail']|None=None
+    overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest'],float]=Field(default_factory=dict)
+    contours:bool=False
+    interval:Literal[5,10,20]=10
+class Coordinate(BaseModel):
+    lat:float=Field(ge=53,le=57)
+    lon:float=Field(ge=18,lt=30)
+    precision:int=Field(5,ge=0,le=5)
+class Reference(BaseModel):
+    mgrs:str=Field(max_length=32)
+def config():
+    p=os.getenv('MAP_CONFIG')
+    return json.loads(Path(p).read_text()) if p else {}
+def geom(s,dpi=300):
+    try:return geometry(s.lat,s.lon,s.paper,s.landscape,s.scale,dpi)
+    except ValueError as e:raise HTTPException(422,str(e)) from e
+@app.get('/health')
+def health():return {'status':'ok','version':'0.17.0','remote_enabled':os.getenv('ALLOW_REMOTE')=='1','local_configured':bool(config().get('sources'))}
+@app.post('/coordinates/encode')
+def enc(s:Coordinate):return {'mgrs':encode(s.lat,s.lon,s.precision)}
+@app.post('/coordinates/decode')
+def dec(s:Reference):
+    try:return decode(s.mgrs)
+    except ValueError as e:raise HTTPException(422,str(e)) from e
+@app.post('/sheet')
+def sheet(s:Sheet):
+    pw,ph,w,h,sr,b,W,H=geom(s)
+    return dict(paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon))
+@app.get('/sources')
+def sources():
+    cfg=config(); allowed=set(cfg.get('approved_remote',[])) if os.getenv('ALLOW_REMOTE')=='1' else set()
+    return {'bases':[{'id':k,'available':k=='blank' or k in allowed} for k in ['blank','aerial','aerial2','topo','detail']], 'overlays':[{'id':k,'available':bool(cfg.get('attribution') and (cfg.get('dem') if k in ('contours','hillshade') else cfg.get('vector_groups',{}).get(k)))} for k in ['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest']]}
+def custom_image(s,g):
+    from PIL import Image
+    from datasets import draw_vectors,contours
+    from local_layers import hillshade
+    cfg=config(); catalog=sources(); available={x['id']:x['available'] for x in catalog['bases']+catalog['overlays']}
+    if not available.get(s.base):raise HTTPException(403,'Base source unavailable or not approved')
+    im=Image.new('RGBA',g[-2:],'#f4f3e9') if s.base=='blank' else mosaic(g,s.base).convert('RGBA')
+    credits={'aerial':'NZT / SSVA, ORT10LT','aerial2':'NZT / SSVA, ORT2LT','topo':'NZT, TOP50LKS','detail':'GRPK'}
+    attr=[credits[s.base]] if s.base in credits else []
+    for k in ['hillshade','contours','grpk','osm','forest','water','buildings','roads','tracks','names']:
+        if k not in s.overlays:continue
+        opacity=s.overlays[k]
+        if not 0<=opacity<=1:raise HTTPException(422,'Opacity must be between 0 and 1')
+        if not opacity:continue
+        if not available[k]:raise HTTPException(403,'Overlay unavailable: '+k)
+        layer=hillshade(g,cfg['dem']) if k=='hillshade' else contours(g,cfg['dem'],s.interval)[0] if k=='contours' else draw_vectors(g,cfg['vector_groups'][k])
+        layer.putalpha(layer.getchannel('A').point(lambda a:round(a*opacity)))
+        im=Image.alpha_composite(im,layer)
+        attr.append(cfg['attribution'])
+    return im.convert('RGB'),'; '.join(dict.fromkeys(attr)) or 'Blank background'
+def image(s,g):
+    if s.base is not None:return custom_image(s,g)
+    if s.mode=='calibration':return None,None
+    cfg=config(); remote=s.mode in ('aerial','topo','detail','hybrid')
+    if remote and (os.getenv('ALLOW_REMOTE')!='1' or ('aerial' if s.mode=='hybrid' else s.mode) not in cfg.get('approved_remote',[])):raise HTTPException(403,'Remote sources disabled pending permissions')
+    if s.mode in ('local','hybrid') and not cfg.get('sources'):raise HTTPException(503,'Local datasets not configured')
+    if s.contours and not cfg.get('dem'):raise HTTPException(503,'Elevation dataset not configured')
+    if (s.mode in ('local','hybrid') or s.contours) and not cfg.get('attribution'):raise HTTPException(503,'Local source attribution missing')
+    service='aerial' if s.mode=='hybrid' else s.mode
+    base=mosaic(g,service) if remote else None
+    sources=cfg.get('sources',[]) if s.mode in ('local','hybrid') else []
+    dem=cfg.get('dem') if s.contours else None
+    im=compose(g,sources,dem,s.interval,base) if sources or dem else base
+    credits={'aerial':'NŽT / SSVA, ORT10LT','topo':'NŽT, TOP50LKS','detail':'LR Ministry of Environment, GRPK'}
+    attr='; '.join(x for x in [credits.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
+    return im,attr
+def render_request(s,preview):
+    if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
+    try:
+        g=geom(s,96 if preview else 300); im,attr=image(s,g)
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'map.pdf';pdf(p,g,s.scale,s.lat,s.lon,'detail',im,attr)
+            if preview:
+                import fitz
+                with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=96).tobytes('png')
+                return Response(data,media_type='image/png',headers={'Cache-Control':'no-store'})
+            return Response(p.read_bytes(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store'})
+    except HTTPException:raise
+    except Exception as e:
+        import logging;logging.exception('Render failed');raise HTTPException(502,'Map rendering failed; inspect server log') from e
+    finally:lock.release()
+@app.post('/preview')
+def preview(s:Sheet):return render_request(s,True)
+@app.post('/pdf')
+def download(s:Sheet):return render_request(s,False)
+
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pyproj import Transformer
+class Move(Sheet):
+    east_fraction:float=Field(ge=-2,le=2)
+    north_fraction:float=Field(ge=-2,le=2)
+@app.post('/move')
+def move(s:Move):
+    _,_,_,_,sr,b,_,_=geom(s)
+    x=(b[0]+b[2])/2+s.east_fraction*(b[2]-b[0]); y=(b[1]+b[3])/2+s.north_fraction*(b[3]-b[1])
+    lon,lat=Transformer.from_crs(sr,4326,always_xy=True).transform(x,y)
+    target=Sheet(**{**s.model_dump(exclude={'east_fraction','north_fraction'}),'lat':lat,'lon':lon})
+    geom(target)
+    return {'lat':lat,'lon':lon}
+app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
+@app.get('/',include_in_schema=False)
+def home():return FileResponse(Path(__file__).parent/'static/index.html')
+
+class View(Sheet):
+    zoom:float=Field(1.5,ge=0.5,le=4)
+@app.post('/viewport')
+def viewport(s:View):
+    from PIL import Image,ImageDraw
+    if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
+    try:
+        pw,ph,w,h,sr,b,_,_=geom(s)
+        x,y=(b[0]+b[2])/2,(b[1]+b[3])/2
+        dx,dy=(b[2]-b[0])*s.zoom/2,(b[3]-b[1])*s.zoom/2
+        bounds=(x-dx,y-dy,x+dx,y+dy); W=900; H=round(W*h/w)
+        im,attr=image(s,(pw,ph,w,h,sr,bounds,W,H))
+        if im is None:
+            im=Image.new('RGB',(W,H),'#e9eee7');d=ImageDraw.Draw(im);d.text((12,12),'CALIBRATION ONLY - NO MAP DATA',fill='black')
+        d=ImageDraw.Draw(im)
+        import math
+        for e in range(math.ceil(bounds[0]/1000)*1000,math.floor(bounds[2]/1000)*1000+1,1000):
+            px=(e-bounds[0])/(2*dx)*W;d.line((px,0,px,H),fill='#81968a')
+        for n in range(math.ceil(bounds[1]/1000)*1000,math.floor(bounds[3]/1000)*1000+1,1000):
+            py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill='#81968a')
+        if attr:d.text((8,H-18),attr.encode('ascii','replace').decode(),fill='black')
+        buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
+    except HTTPException:raise
+    except Exception as e:raise HTTPException(502,'Viewport rendering failed') from e
+    finally:lock.release()
