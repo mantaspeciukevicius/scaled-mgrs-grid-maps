@@ -51,6 +51,13 @@ class API(unittest.TestCase):
   image=b''.join(base64.b64decode(part['data']) for part in parts)
   self.assertTrue(image.startswith(b'\x89PNG'))
   self.assertEqual(self.c.get(f'/map-render/result/{job}',params={'part':100000}).status_code,416)
+  self.assertEqual(result.json()['bytes'],len(image))
+  for offset in (0,10):
+   piece=self.c.get(f'/map-render/result/{job}/slice/{offset}/64/retry').json()
+   self.assertEqual(piece['offset'],offset)
+   self.assertEqual(base64.b64decode(piece['data']),image[offset:offset+64])
+  self.assertEqual(self.c.get(f'/map-render/result/{job}/slice/0/100000/retry').status_code,416)
+
  def test_plus_codes(self):
   args={'lat':54.6872,'lon':25.2797}
   for code in ('9G67P56Q+XMP','p56q+xmp'):
