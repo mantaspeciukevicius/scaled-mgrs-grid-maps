@@ -396,12 +396,13 @@ if (proxy) {
         process.exitCode=1;
     }
     const paths = requestsThroughProxy.filter(request=>request.method==='GET').map(request=>request.path);
-    const expected=allSources?['viewport']:['viewport','preview','pdf'];
-    if (expected.some(kind=>!paths.some(path=>path.startsWith('/map-render/start/'+kind+'/'))) && !allSources) {
-        // The preloaded viewport can satisfy the first view without a render.
-        if (['preview','pdf'].some(kind=>!paths.some(path=>path.startsWith('/map-render/start/'+kind+'/')))) process.exitCode=1;
+    const expected=allSources?['viewport']:['preview','exports'];
+    for(const kind of expected){
+        if(!paths.some(path=>path.startsWith('/map-render/start/'+kind+'/'))){
+            console.error('Missing render request for',kind);
+            process.exitCode=1;
+        }
     }
-    if(allSources && !paths.some(path=>path.startsWith('/map-render/start/viewport/')))process.exitCode=1;
     if(!allSources && !paths.some(path=>path.startsWith('/print-view/')))process.exitCode=1;
     proxy.close();
 }
