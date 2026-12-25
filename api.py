@@ -271,6 +271,7 @@ jobs_lock=threading.Lock()
 executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-render')
 CHUNK_SIZE=96*1024
 JOB_TTL=180
+PDF_JOB_TTL=900
 RenderKind=Literal['viewport','preview','pdf']
 
 
@@ -304,7 +305,7 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
         now=time.monotonic()
         for key in list(jobs):
             finished=jobs[key].get('finished')
-            if finished is not None and now-finished>JOB_TTL:
+            if finished is not None and now-finished>jobs[key]['ttl']:
                 del jobs[key]
         if sum('finished' not in job for job in jobs.values())>=2:
             raise HTTPException(429,'Map renderer is busy. Try again shortly.')
@@ -316,7 +317,7 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
             if 'finished' in jobs[key]:
                 retained-=len(jobs[key].get('body',b''))
                 del jobs[key]
-        jobs[job_id]={}
+        jobs[job_id]={'ttl':PDF_JOB_TTL if kind=='pdf' else JOB_TTL}
         executor.submit(render_job,job_id,kind,parsed,request)
     return JSONResponse({'job':job_id},status_code=202,headers={'Cache-Control':'no-store'})
 
@@ -324,12 +325,14 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
 @app.get('/map-render/result/{job_id}',include_in_schema=False)
 @app.get('/map-render/result/{job_id}/poll/{poll}',include_in_schema=False)
 @app.get('/map-render/result/{job_id}/part/{part}',include_in_schema=False)
-def render_result(job_id:str,part:int|None=None,poll:int|None=None):
+@app.get('/map-render/result/{job_id}/slice/{offset}/{length}/{attempt}',include_in_schema=False)
+def render_result(job_id:str,part:int|None=None,poll:int|None=None,
+                  offset:int|None=None,length:int|None=None,attempt:str|None=None):
     if len(job_id)!=12 or any(char not in '0123456789abcdef' for char in job_id):
         raise HTTPException(404,'Map job not found')
     with jobs_lock:
         job=jobs.get(job_id)
-        if job is None or ('finished' in job and time.monotonic()-job['finished']>JOB_TTL):
+        if job is None or ('finished' in job and time.monotonic()-job['finished']>job['ttl']):
             raise HTTPException(404,'Map job expired or not found')
         if 'finished' not in job:
             result={'state':'pending'}
@@ -337,13 +340,20 @@ def render_result(job_id:str,part:int|None=None,poll:int|None=None):
             return JSONResponse({'detail':job['detail'],'job':job_id},status_code=job['status'],
                                 headers={'Cache-Control':'no-store'})
         else:
-            if part is None and not job.get('observed'):
+            if part is None and offset is None and not job.get('observed'):
                 job['observed']=True
                 logger.info('map result served id=%s',job_id)
             body=job['body']
             parts=(len(body)+CHUNK_SIZE-1)//CHUNK_SIZE
-            if part is None:
-                result={'state':'ready','parts':parts,'media_type':job['media_type']}
+            if offset is not None:
+                if length is None or not 1<=length<=CHUNK_SIZE or not 0<=offset<len(body):
+                    raise HTTPException(416,'Map file slice is out of range')
+                chunk=body[offset:offset+length]
+                if offset+len(chunk)==len(body):
+                    logger.info('map final slice served id=%s bytes=%s',job_id,len(body))
+                result={'offset':offset,'data':base64.b64encode(chunk).decode('ascii')}
+            elif part is None:
+                result={'state':'ready','parts':parts,'bytes':len(body),'media_type':job['media_type']}
             else:
                 if not 0<=part<parts:raise HTTPException(416,'Map image part is out of range')
                 delivered=job.setdefault('delivered',set())

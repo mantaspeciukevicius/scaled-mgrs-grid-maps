@@ -20,7 +20,9 @@ function diagnostic(path,type,response,detail,source,job) {
     const id=response?.headers.get('X-Request-ID');
     console.error('Map Print Studio', {path,type,source,status:response?.status,requestId:id,job});
     const status=response? ` (HTTP ${response.status}${id?`, request ${id}`:''})`:'';
-    return new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
+    const error=new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
+    error.gatewayBlocked=response?.status===403&&!id;
+    return error;
 }
 
 const newAttempt=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(16)).join('-');
@@ -55,20 +57,72 @@ function decodeBytes(encoded) {
     return Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
 }
 
+async function receivePrint(get,size,operation,source,job,signal) {
+    const data=[];
+    let offset=0;
+    let chunkSize=24*1024;
+    let retries=0;
+    while(offset<size){
+        signal?.throwIfAborted();
+        const length=Math.min(chunkSize,size-offset);
+        try {
+            const result=await get(`/slice/${offset}/${length}/${newAttempt()}`);
+            const chunk=decodeBytes(result.data);
+            if(result.offset!==offset||chunk.length!==length){
+                throw diagnostic(operation,'wrong-slice',null,'The preview sent an invalid file segment.',source,job);
+            }
+            data.push(chunk);
+            offset+=length;
+            retries=0;
+            $('status').textContent=`Receiving ${routeLabels[operation].toLowerCase()} for ${source}… ${Math.floor(100*offset/size)}%`;
+        }catch(error){
+            if(signal?.aborted || !error.gatewayBlocked)throw error;
+            if(chunkSize>4*1024){
+                chunkSize=Math.max(4*1024,Math.floor(chunkSize/3));
+            }else if(++retries>2){
+                throw diagnostic(operation,'delivery-blocked',null,
+                    'The file was rendered on LarkBox, but this preview blocked the transfer.',source,job);
+            }
+            await new Promise(resolve=>setTimeout(resolve,300));
+        }
+    }
+    return data;
+}
+
 async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
     const operation=`/${kind}`;
     const source=sourceLabels[settings.base||settings.mode];
-    const start=await request(`/map-render/start/${kind}/${newAttempt()}`,settings,'application/json',operation,source);
+    const startRequest=()=>request(`/map-render/start/${kind}/${newAttempt()}`,settings,'application/json',operation,source);
+    let start;
+    try {
+        start=await startRequest();
+    }catch(error){
+        if(!error.gatewayBlocked || kind==='viewport')throw error;
+        start=await startRequest();
+    }
     const {job}=await start.json();
     const path=`/map-render/result/${job}`;
     const get=async (suffix='',query)=>(await request(path+suffix,undefined,'application/json',operation,source,query,job)).json();
     const deadline=Date.now()+timeout;
     const signal=operationController?.signal;
     let poll=0;
+    let blockedPolls=0;
     while(Date.now()<deadline){
         signal?.throwIfAborted();
-        const result=await get(`/poll/${++poll}`);
+        let result;
+        try {
+            result=await get(`/poll/${++poll}`);
+            blockedPolls=0;
+        }catch(error){
+            if(!error.gatewayBlocked || kind==='viewport' || ++blockedPolls>3)throw error;
+            await new Promise(resolve=>setTimeout(resolve,300));
+            continue;
+        }
         if(result.state==='ready'){
+            if(kind!=='viewport'){
+                const data=await receivePrint(get,result.bytes,operation,source,job,signal);
+                return {blob:new Blob(data,{type:result.media_type}),job,source};
+            }
             const data=[];
             for(let offset=0;offset<result.parts;offset+=4){
                 const batch=await Promise.all(Array.from(
@@ -180,11 +234,11 @@ $('download').onclick=()=>task(async()=>{
     if(!$('settings').reportValidity())return;
     const {blob}=await renderMap('pdf',payload());
     const source=URL.createObjectURL(blob);
-    const link=document.createElement('a');
+    const link=$('savepdf');
+    if(link.href.startsWith('blob:'))URL.revokeObjectURL(link.href);
     link.href=source;
-    link.download='map.pdf';
+    link.hidden=false;
     link.click();
-    setTimeout(()=>URL.revokeObjectURL(source),10000);
 });
 $('preview').onpointerdown=e=>{if(busy||!last)return;start=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);};
 $('preview').onpointercancel=()=>{start=null;};

@@ -5,6 +5,8 @@ const allSources = process.argv.includes('--all-sources');
 const restricted = allSources || process.argv.includes('--restricted-preview');
 const requestsThroughProxy = [];
 const cachedResponses = new Map();
+const blockedPrint = {start:0,poll:0,slices:0};
+const printJobs = new Set();
 let base = upstream;
 let proxy;
 if (restricted) {
@@ -23,6 +25,18 @@ if (restricted) {
             return;
         }
         const mapJob=target.pathname.startsWith('/map-render/');
+        const pdfStart=target.pathname.startsWith('/map-render/start/pdf/');
+        if(!allSources && pdfStart && !blockedPrint.start++){
+            response.writeHead(403,'Blocked');
+            response.end('Blocked');
+            return;
+        }
+        const match=target.pathname.match(/^\/map-render\/result\/([^/]+)\/(poll|slice)\//);
+        if(!allSources && match?.[2]==='poll' && printJobs.has(match[1]) && !blockedPrint.poll++){
+            response.writeHead(403,'Blocked');
+            response.end('Blocked');
+            return;
+        }
         // Model a preview cache that keys responses by path and ignores queries.
         if(mapJob && cachedResponses.has(target.pathname)){
             const cached=cachedResponses.get(target.pathname);
@@ -36,6 +50,14 @@ if (restricted) {
                 incoming.on('data',chunk=>chunks.push(chunk));
                 incoming.on('end',()=>{
                     const body=Buffer.concat(chunks);
+                    if(!allSources && /\/map-render\/start\/(pdf|preview)\//.test(target.pathname) && incoming.statusCode===202)
+                        printJobs.add(JSON.parse(body).job);
+                    if(!allSources && match?.[2]==='slice' && body.length>16000){
+                        blockedPrint.slices++;
+                        response.writeHead(403,'Blocked');
+                        response.end('Blocked');
+                        return;
+                    }
                     if(incoming.statusCode<300)cachedResponses.set(target.pathname,{status:incoming.statusCode,headers:incoming.headers,body});
                     response.writeHead(incoming.statusCode,incoming.headers);
                     response.end(body);
@@ -101,7 +123,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     const ready = async () => {
         for(let i=0;i<1800;i++){
             if(el('status').textContent==='Ready' && (!el('viewimage').hidden && el('viewimage').width))return;
-            if(el('status').textContent && !['Ready','Working…'].includes(el('status').textContent))
+            if(el('status').textContent && !['Ready','Working…'].includes(el('status').textContent) && !el('status').textContent.startsWith('Receiving '))
                 throw Error(el('status').textContent);
             await new Promise(resolve=>setTimeout(resolve,150));
         }
@@ -187,6 +209,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         el('download').click();
         await ready();
         assert(download,'PDF download did not start');
+        assert(!el('savepdf').hidden && el('savepdf').href.startsWith('blob:'),'Manual PDF save link is missing');
         assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
         el('preview').scrollIntoView();
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
@@ -309,6 +332,10 @@ if(check.exceptionDetails || errors.length) {
 }
 
 if (proxy) {
+    if(!allSources && (blockedPrint.start<2 || !blockedPrint.poll || blockedPrint.slices<2)){
+        console.error('Print transfer regression did not exercise the blocked start, poll and chunk paths',blockedPrint);
+        process.exitCode=1;
+    }
     const paths = requestsThroughProxy.filter(request=>request.method==='GET').map(request=>request.path);
     const expected=allSources?['viewport']:['viewport','preview','pdf'];
     if (expected.some(kind=>!paths.some(path=>path.startsWith('/map-render/start/'+kind+'/'))) && !allSources) {

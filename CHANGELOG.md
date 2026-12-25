@@ -50,3 +50,8 @@
 - Give map moves, render starts and every result part distinct paths so a preview cache that ignores query parameters cannot reuse a previous result.
 - Show the source being loaded beside the workspace and keep the last map visible during a render. Make map waits and the source-check sweep cancellable from the page.
 - Use smaller source coverage checks at the current centre, limit the wait per source, and log when all parts of a job have been served.
+
+## 2026-12-25 — Print delivery through Computer Preview
+
+- Transfer print previews and PDFs in smaller, ordered slices. Retry filtered requests and reduce slice size when the preview blocks a response. Show progress and distinguish delivery failures from render failures.
+- Retain completed PDFs for up to fifteen minutes within the existing in-memory result budget so a known job can be recovered.
