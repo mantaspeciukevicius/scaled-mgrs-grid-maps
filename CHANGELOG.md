@@ -11,4 +11,12 @@
 - Built and started the loopback-only Compose pilot. Added the runtime `libexpat1` dependency required by the GIS wheels.
 - Integrated the complete CC BY 4.0 GRPK FileGDB in EPSG:3346 as an independent local base. Added selectable forest outlines, forest rides and quarter lines, and wetlands.
 - Mounted the durable dataset volume read-only and verified automatic restart. Added Chromium coverage for map controls, saved settings and PDF download.
-- Recorded boundaries on verified source permissions and coverage in [DATA_SOURCES.md](DATA_SOURCES.md). Outstanding work includes official Geoportal imagery integration and print comparisons, forest cadastre polygon ingest, finer ground elevation, continuous tile navigation, authentication and physical printer calibration.
+- Recorded boundaries on verified source permissions and coverage in [DATA_SOURCES.md](DATA_SOURCES.md). Outstanding work included forest cadastre polygon ingest, finer ground elevation, continuous tile navigation, authentication and physical printer calibration.
+
+
+## 2026-12-25 — Private Geoportal pilot
+
+- Enabled the four Geoportal source IDs on the owner's localhost deployment after they confirmed personal use. Shared defaults retain an empty allowlist.
+- Increased the ArcGIS export tile limit to 2048 pixels, reduced export round trips and retained extent and image-size checks.
+- Added a high-contrast aerial grid and a coverage message for blank ORT2LT exports. Unified service attribution for the custom and legacy rendering paths.
+- Added a repeatable HTTP proof generator for aerial, hybrid and topographic comparisons.

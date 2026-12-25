@@ -10,6 +10,17 @@ from reportlab.lib.colors import Color, black, white
 from mgrs_lt import encode, zone_for_lon
 BASE='https://www.geoportal.lt/arcgis/rest/services/NZT/'
 SERVICES={'aerial2':'ORT2LT','aerial':'ORT10LT_2024_2026','topo':'TOP50LKS','detail':'GRPK'}
+AERIAL_BASES={'aerial','aerial2','hybrid'}
+REMOTE_CREDITS={
+    'aerial2':'Geoportal.lt / NŽT / SSVA, ORT2LT',
+    'aerial':'Geoportal.lt / NŽT / SSVA, ORT10LT',
+    'topo':'Geoportal.lt / NŽT, TOP50LKS',
+    'detail':'Geoportal.lt / SSVA, GRPK',
+}
+
+class RemoteCoverageError(RuntimeError):
+    pass
+
 def geometry(lat,lon,paper,land,scale,dpi=300):
     pw,ph={'A4':(210,297),'A3':(297,420)}[paper]
     if land: pw,ph=ph,pw
@@ -45,7 +56,10 @@ def fetch(service,sr,b,size):
     return im
 def mosaic(g,service,loader=fetch):
     *_,sr,b,W,H=g; out=Image.new('RGB',(W,H))
-    for (l,t,r,d),extent in tiles(b,W,H):out.paste(loader(service,sr,extent,(r-l,d-t)),(l,t))
+    for (l,t,r,d),extent in tiles(b,W,H,limit=2048):
+        out.paste(loader(service,sr,extent,(r-l,d-t)),(l,t))
+    if service=='aerial2' and all(low==high for low,high in out.getextrema()):
+        raise RemoteCoverageError('ORT2LT returned a blank map for this area. Try ORT10LT.')
     return out
 def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True):
     pw,ph,w,h,sr,b,W,H=g; x0,y0,x1,y1=b
@@ -56,14 +70,17 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True):
         c.setFillColor(black);c.setFont('Helvetica-Bold',15);c.drawCentredString(pw*mm/2,ph*mm/2,'CALIBRATION ONLY - NO MAP DATA')
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5);c.setFont('Helvetica',6);c.setFillColor(black)
     if grid:
+        if service in AERIAL_BASES:
+            c.setStrokeColor(Color(1,.93,.55))
+            c.setLineWidth(.7)
         for e in range(math.ceil(x0/1000)*1000,math.floor(x1/1000)*1000+1,1000):
             c.line(X(e),Y(y0),X(e),Y(y1));c.drawCentredString(X(e),Y(y1)+3,str(e//1000))
         for n in range(math.ceil(y0/1000)*1000,math.floor(y1/1000)*1000+1,1000):
             c.line(X(x0),Y(n),X(x1),Y(n));c.drawRightString(X(x0)-3,Y(n)-2,str(n//1000))
+    c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
     c.drawString(10*mm,16*mm,f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {encode(lat,lon)} | Grid north up')
-    fallback={'aerial':'Source: NŽT / SSVA, ORT10LT','topo':'Source: NŽT, TOP50LKS','detail':'Source: GRPK'}
-    credit=(attribution or fallback.get(service,'Map imagery')) if image else 'No geographic imagery.'
+    credit=(attribution or REMOTE_CREDITS.get(service,'Map imagery')) if image else 'No geographic imagery.'
     c.setFont('Helvetica',7)
     for i,line in enumerate(simpleSplit('Print actual size (100%). '+credit,'Helvetica',7,w*mm)):
         c.drawString(10*mm,(12-i*3)*mm,line)

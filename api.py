@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import FastAPI,HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel,Field,ConfigDict
-from render import geometry,mosaic,pdf,SERVICES
+from render import geometry,mosaic,pdf,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
 from compose_map import compose
 from mgrs_lt import encode,decode
 app=FastAPI(title='Map Print Studio',version='0.17.0')
@@ -74,9 +74,8 @@ def custom_image(s,g):
     if not bases.get(s.base):raise HTTPException(403,'Base source unavailable or not approved')
     base_group=LOCAL_BASES.get(s.base)
     im=mosaic(g,s.base).convert('RGBA') if s.base in SERVICES else Image.new('RGBA',g[-2:],'#f4f3e9')
-    credits={'aerial':'NZT / SSVA, ORT10LT','aerial2':'NZT / SSVA, ORT2LT','topo':'NZT, TOP50LKS','detail':'GRPK'}
     local_credits=cfg.get('group_attribution',{})
-    attr=[credits[s.base]] if s.base in credits else []
+    attr=[REMOTE_CREDITS[s.base]] if s.base in REMOTE_CREDITS else []
     if base_group:
         im=Image.alpha_composite(im,draw_vectors(g,cfg['vector_groups'][base_group]))
         attr.append(local_credits.get(base_group,cfg['attribution']))
@@ -106,20 +105,20 @@ def image(s,g):
     sources=cfg.get('sources',[]) if s.mode in ('local','hybrid') else []
     dem=cfg.get('dem') if s.contours else None
     im=compose(g,sources,dem,s.interval,base) if sources or dem else base
-    credits={'aerial':'NŽT / SSVA, ORT10LT','topo':'NŽT, TOP50LKS','detail':'LR Ministry of Environment, GRPK'}
-    attr='; '.join(x for x in [credits.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
+    attr='; '.join(x for x in [REMOTE_CREDITS.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
     return im,attr
 def render_request(s,preview):
     if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
         g=geom(s,96 if preview else 300); im,attr=image(s,g)
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d)/'map.pdf';pdf(p,g,s.scale,s.lat,s.lon,'detail',im,attr,grid=s.grid)
+            p=Path(d)/'map.pdf';pdf(p,g,s.scale,s.lat,s.lon,s.base or s.mode,im,attr,grid=s.grid)
             if preview:
                 import fitz
                 with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=96).tobytes('png')
                 return Response(data,media_type='image/png',headers={'Cache-Control':'no-store'})
             return Response(p.read_bytes(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store'})
+    except RemoteCoverageError as e:raise HTTPException(422,str(e)) from e
     except HTTPException:raise
     except Exception as e:
         import logging;logging.exception('Render failed');raise HTTPException(502,'Map rendering failed; inspect server log') from e
@@ -164,12 +163,14 @@ def viewport(s:View):
         d=ImageDraw.Draw(im)
         import math
         if s.grid:
+            grid_color='#ffed8c' if (s.base or s.mode) in AERIAL_BASES else '#81968a'
             for e in range(math.ceil(bounds[0]/1000)*1000,math.floor(bounds[2]/1000)*1000+1,1000):
-                px=(e-bounds[0])/(2*dx)*W;d.line((px,0,px,H),fill='#81968a')
+                px=(e-bounds[0])/(2*dx)*W;d.line((px,0,px,H),fill=grid_color)
             for n in range(math.ceil(bounds[1]/1000)*1000,math.floor(bounds[3]/1000)*1000+1,1000):
-                py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill='#81968a')
+                py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill=grid_color)
         if attr:d.text((8,H-18),attr.encode('ascii','replace').decode(),fill='black')
         buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
+    except RemoteCoverageError as e:raise HTTPException(422,str(e)) from e
     except HTTPException:raise
     except Exception as e:raise HTTPException(502,'Viewport rendering failed') from e
     finally:lock.release()
