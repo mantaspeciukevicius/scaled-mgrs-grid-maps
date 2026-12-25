@@ -173,6 +173,20 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         assert(Math.abs(Number(el('lat').value)-54.712454)<.00003,'Wrong Plus Code latitude');
         assert(Math.abs(Number(el('lon').value)-25.189188)<.00003,'Wrong Plus Code longitude');
         assert(el('summary').textContent.includes('Plus Code'),'Missing Plus Code confirmation');
+        assert(el('scale').value==='50000','Expected 1:50,000 by default');
+        el('base').value='topo';
+        el('base').dispatchEvent(new Event('change'));
+        el('style').value='topographic';
+        const fetchWithNoSheet=window.fetch;
+        window.fetch=(path,...args)=>String(path).startsWith('/sheet?')
+            ?Promise.resolve(new Response('Blocked',{status:403}))
+            :fetchWithNoSheet(path,...args);
+        el('style').dispatchEvent(new Event('change'));
+        await ready();
+        assert(!el('preview').hidden && el('summary').textContent.includes('20 mm grid'),'TOP50LKS preview failed with /sheet blocked');
+        window.fetch=fetchWithNoSheet;
+        el('base').value='osm';
+        el('base').dispatchEvent(new Event('change'));
         el('style').value='street';
         el('style').dispatchEvent(new Event('change'));
         await ready();
