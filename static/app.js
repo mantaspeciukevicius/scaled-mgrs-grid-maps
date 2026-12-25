@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);let busy=false,last=null,url=null,start=null;
 const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:$('paper').value,landscape:$('orientation').value==='landscape',scale:Number($('scale').value),mode:$('mode').value,grid:$('grid').checked,contours:$('contours').checked,interval:Number($('interval').value),...($('base').value==='legacy'?{}:{base:$('base').value,overlays:Object.fromEntries([...document.querySelectorAll('#overlays input[type=checkbox]:checked')].map(e=>[e.value,Number($(e.value+'-opacity').value)/100]))})});
 async function request(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok){let j=await r.json().catch(()=>({detail:r.statusText}));throw Error(typeof j.detail==='string'?j.detail:JSON.stringify(j.detail));}return r;}
-async function task(fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);$('status').textContent='Working…';try{await fn();$('status').textContent='Ready';}catch(e){$('status').textContent=e.message;}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);}}
+async function task(fn){if(busy)return;if(zoomTimer&&fn!==finishZoom){clearTimeout(zoomTimer);zoomTimer=null;viewZoom=viewLast.zoom;resetViewTransform();}busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);$('status').textContent='Working…';try{await fn();$('status').textContent='Ready';}catch(e){$('status').textContent=e.message;}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);}}
 async function preview(p=payload()){const s=await (await request('/sheet',p)).json();const blob=await (await request('/preview',p)).blob();const next=URL.createObjectURL(blob);if(url)URL.revokeObjectURL(url);url=next;$('preview').src=url;$('preview').hidden=false;last=p;$('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;$('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;await workspace();}
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
 $('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview();});
@@ -21,22 +21,136 @@ $('savepreset').onclick=()=>{const n=prompt('Configuration name');if(!n||!n.trim
 $('deletepreset').onclick=()=>{const all=saved();delete all[$('preset').value];localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();};
 $('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(const k of ['lat','lon','paper','scale','mode','interval'])$(k).value=p[k];$('orientation').value=p.landscape?'landscape':'portrait';$('contours').checked=p.contours;$('grid').checked=p.grid!==false;$('base').value=p.base||'legacy';for(const e of document.querySelectorAll('#overlays input[type=checkbox]')){e.checked=!e.disabled&&Object.hasOwn(p.overlays||{},e.value);if(e.checked)$(e.value+'-opacity').value=p.overlays[e.value]*100;}if(!$('base').value||$('base').selectedOptions[0]?.disabled){$('status').textContent='Saved base unavailable';return;}task(()=>preview());};
 refreshPresets();
-let viewZoom=1.5,viewUrl=null,viewLast=null,viewStart=null;
-async function workspace(){const p=payload();const b=await(await request('/viewport',{...p,zoom:viewZoom})).blob();const u=URL.createObjectURL(b);if(viewUrl)URL.revokeObjectURL(viewUrl);viewUrl=u;$('viewimage').src=u;viewLast={p,zoom:viewZoom};const pct=100/viewZoom;$('printrect').style.width=pct+'%';$('printrect').style.height=pct+'%';$('viewstatus').textContent=`View extent ${viewZoom.toFixed(2)} × print area`;}
-$('viewrefresh').onclick=()=>task(workspace);
-$('zoomin').onclick=()=>task(async()=>{viewZoom=Math.max(.5,viewZoom/1.25);await workspace();});
-$('zoomout').onclick=()=>task(async()=>{viewZoom=Math.min(4,viewZoom*1.25);await workspace();});
-$('viewport').onpointerdown=e=>{if(busy||!viewLast)return;viewStart=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);};
-function resetDrag() {
-    viewStart=null;
-    $('viewimage').style.transform='';
+const view=$('viewport');
+const viewImage=$('viewimage');
+let viewZoom=1.5,viewUrl=null,viewLast=null,viewStart=null,zoomTimer=null;
+
+function setPrintRectangle(zoom) {
+    const pct=100/zoom;
+    $('printrect').style.width=pct+'%';
+    $('printrect').style.height=pct+'%';
 }
-$('viewport').onpointermove=e=>{
-    if(!viewStart)return;
-    $('viewimage').style.transform=`translate(${e.clientX-viewStart[0]}px,${e.clientY-viewStart[1]}px)`;
+
+async function workspace(p=payload()) {
+    const zoom=viewZoom;
+    const blob=await (await request('/viewport',{...p,zoom})).blob();
+    const next=URL.createObjectURL(blob);
+    try {
+        const image=new Image();
+        image.src=next;
+        await image.decode();
+    } catch(error) {
+        URL.revokeObjectURL(next);
+        throw error;
+    }
+    const previous=viewUrl;
+    viewUrl=next;
+    viewImage.src=next;
+    viewImage.style.transform='';
+    if(previous)URL.revokeObjectURL(previous);
+    viewLast={p,zoom};
+    setPrintRectangle(zoom);
+    $('viewstatus').textContent=`View extent ${zoom.toFixed(2)} × print area`;
+}
+
+function resetViewTransform() {
+    viewImage.style.transform='';
+    setPrintRectangle(viewLast?.zoom ?? viewZoom);
+}
+
+async function finishZoom() {
+    clearTimeout(zoomTimer);
+    zoomTimer=null;
+    try {
+        await workspace(viewLast.p);
+    } catch(error) {
+        viewZoom=viewLast.zoom;
+        resetViewTransform();
+        throw error;
+    }
+}
+
+function zoomView(factor, debounce=false) {
+    if(busy||viewStart||!viewLast)return;
+    const next=Math.max(.5,Math.min(4,viewZoom*factor));
+    if(next===viewZoom)return;
+    viewZoom=next;
+    viewImage.style.transform=`scale(${viewLast.zoom/viewZoom})`;
+    setPrintRectangle(viewZoom);
+    clearTimeout(zoomTimer);
+    if(debounce)zoomTimer=setTimeout(()=>task(finishZoom),180);
+    else task(finishZoom);
+}
+
+$('viewrefresh').onclick=()=>task(()=>workspace());
+$('zoomin').onclick=()=>zoomView(1/1.25);
+$('zoomout').onclick=()=>zoomView(1.25);
+view.addEventListener('wheel',event=>{
+    if(document.activeElement!==view||event.ctrlKey||!event.deltaY)return;
+    event.preventDefault();
+    zoomView(event.deltaY>0?1.25:1/1.25,true);
+},{passive:false});
+
+async function panView(dx,dy) {
+    const p=viewLast.p;
+    try {
+        const centre=await (await request('/move',{
+            ...p,
+            east_fraction:Math.max(-2,Math.min(2,dx)),
+            north_fraction:Math.max(-2,Math.min(2,dy)),
+        })).json();
+        await workspace({...p,...centre});
+        $('lat').value=centre.lat;
+        $('lon').value=centre.lon;
+        last=null;
+        $('preview').hidden=true;
+        $('summary').textContent='Print centre moved. Select Update preview to see the new sheet.';
+        $('coords').textContent='';
+    } finally {
+        resetViewTransform();
+    }
+}
+
+view.onpointerdown=event=>{
+    if(busy||zoomTimer||!viewLast||event.button!==0||viewStart)return;
+    view.focus({preventScroll:true});
+    viewStart={id:event.pointerId,x:event.clientX,y:event.clientY};
+    view.setPointerCapture(event.pointerId);
 };
-$('viewport').onpointercancel=resetDrag;
-$('viewport').onpointerup=e=>{if(!viewStart||!viewLast)return;const [x,y]=viewStart;resetDrag();const r=e.currentTarget.getBoundingClientRect();const {p,zoom}=viewLast;const dx=(x-e.clientX)/r.width*zoom,dy=(e.clientY-y)/r.height*zoom;if(Math.abs(dx)+Math.abs(dy)<.005)return;task(async()=>{const q=await(await request('/move',{...p,east_fraction:Math.max(-2,Math.min(2,dx)),north_fraction:Math.max(-2,Math.min(2,dy))})).json();$('lat').value=q.lat;$('lon').value=q.lon;await preview();});};
+view.onpointermove=event=>{
+    if(!viewStart||viewStart.id!==event.pointerId)return;
+    viewImage.style.transform=`translate(${event.clientX-viewStart.x}px,${event.clientY-viewStart.y}px)`;
+};
+view.onpointercancel=event=>{
+    if(viewStart?.id!==event.pointerId)return;
+    viewStart=null;
+    resetViewTransform();
+};
+view.onpointerup=event=>{
+    if(!viewStart||viewStart.id!==event.pointerId)return;
+    const {x,y}=viewStart;
+    viewStart=null;
+    const {width,height}=view.getBoundingClientRect();
+    const zoom=viewLast.zoom;
+    const dx=(x-event.clientX)/width*zoom;
+    const dy=(event.clientY-y)/height*zoom;
+    if(Math.abs(dx)+Math.abs(dy)<.005)resetViewTransform();
+    else task(()=>panView(dx,dy));
+};
+view.onkeydown=event=>{
+    if(event.ctrlKey||event.metaKey||event.altKey||busy||zoomTimer||viewStart||!viewLast)return;
+    const zoomKeys={'+':1/1.25,'=':1/1.25,'-':1.25};
+    const panKeys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
+    if(Object.hasOwn(zoomKeys,event.key)){
+        event.preventDefault();
+        zoomView(zoomKeys[event.key]);
+    }else if(Object.hasOwn(panKeys,event.key)){
+        event.preventDefault();
+        const [dx,dy]=panKeys[event.key];
+        const step=viewLast.zoom/5;
+        task(()=>panView(dx*step,dy*step));
+    }
+};
 
 const styles = {
     street: {base:'osm', overlays:{}},

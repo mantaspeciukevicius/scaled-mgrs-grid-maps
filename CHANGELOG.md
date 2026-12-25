@@ -20,3 +20,9 @@
 - Increased the ArcGIS export tile limit to 2048 pixels, reduced export round trips and retained extent and image-size checks.
 - Added a high-contrast aerial grid and a coverage message for blank ORT2LT exports. Unified service attribution for the custom and legacy rendering paths.
 - Added a repeatable HTTP proof generator for aerial, hybrid and topographic comparisons.
+
+## 2026-12-25 — Map workspace navigation
+
+- Panning moves the print centre and refreshes the workspace image. The old print preview is cleared and can be regenerated with Update preview.
+- Added arrow-key panning and wheel or plus/minus zoom on the focused map. A wheel burst requests one viewport after the gesture settles. The print scale stays independent.
+- Retained the translated image until its replacement decodes, and restored the previous view after a failed navigation request.
