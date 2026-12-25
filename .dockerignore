@@ -5,3 +5,7 @@ __pycache__
 *.pdf
 *.png
 .git
+
+.venv
+.pytest_cache
+validation

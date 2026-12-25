@@ -18,8 +18,9 @@ class Sheet(BaseModel):
     landscape:bool=True
     scale:Literal[25000,50000]=25000
     mode:Literal['calibration','local','aerial','topo','detail','hybrid']='calibration'
-    base:Literal['blank','aerial','aerial2','topo','detail']|None=None
-    overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest'],float]=Field(default_factory=dict)
+    base:Literal['blank','aerial','aerial2','topo','detail','osm']|None=None
+    overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments'],float]=Field(default_factory=dict)
+    grid:bool=True
     contours:bool=False
     interval:Literal[5,10,20]=10
 class Coordinate(BaseModel):
@@ -49,17 +50,24 @@ def sheet(s:Sheet):
 @app.get('/sources')
 def sources():
     cfg=config(); allowed=set(cfg.get('approved_remote',[])) if os.getenv('ALLOW_REMOTE')=='1' else set()
-    return {'bases':[{'id':k,'available':k=='blank' or k in allowed} for k in ['blank','aerial','aerial2','topo','detail']], 'overlays':[{'id':k,'available':bool(cfg.get('attribution') and (cfg.get('dem') if k in ('contours','hillshade') else cfg.get('vector_groups',{}).get(k)))} for k in ['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest']]}
+    return {'bases':[{'id':k,'available':k=='blank' or (k in SERVICES and k in allowed) or (k=='osm' and bool(cfg.get('attribution') and cfg.get('vector_groups',{}).get('osm')))} for k in ['blank','aerial','aerial2','topo','detail','osm']], 'overlays':[{'id':k,'available':bool(cfg.get('attribution') and (cfg.get('dem') if k in ('contours','hillshade') else cfg.get('vector_groups',{}).get(k)))} for k in ['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments']]}
 def custom_image(s,g):
     from PIL import Image
     from datasets import draw_vectors,contours
     from local_layers import hillshade
-    cfg=config(); catalog=sources(); available={x['id']:x['available'] for x in catalog['bases']+catalog['overlays']}
-    if not available.get(s.base):raise HTTPException(403,'Base source unavailable or not approved')
-    im=Image.new('RGBA',g[-2:],'#f4f3e9') if s.base=='blank' else mosaic(g,s.base).convert('RGBA')
+    cfg=config(); catalog=sources(); bases={x['id']:x['available'] for x in catalog['bases']}
+    available={x['id']:x['available'] for x in catalog['overlays']}
+    if not bases.get(s.base):raise HTTPException(403,'Base source unavailable or not approved')
+    im=Image.new('RGBA',g[-2:],'#f4f3e9') if s.base in ('blank','osm') else mosaic(g,s.base).convert('RGBA')
     credits={'aerial':'NZT / SSVA, ORT10LT','aerial2':'NZT / SSVA, ORT2LT','topo':'NZT, TOP50LKS','detail':'GRPK'}
+    local_credits=cfg.get('group_attribution',{})
     attr=[credits[s.base]] if s.base in credits else []
-    for k in ['hillshade','contours','grpk','osm','forest','water','buildings','roads','tracks','names']:
+    if s.base=='osm':
+        im=Image.alpha_composite(im,draw_vectors(g,cfg['vector_groups']['osm']))
+        attr.append(local_credits.get('osm',cfg['attribution']))
+    for k in ['grpk','osm','forest','wetlands','compartments','water','hillshade','contours','buildings','roads','tracks','names']:
+        if k==s.base:
+            continue
         if k not in s.overlays:continue
         opacity=s.overlays[k]
         if not 0<=opacity<=1:raise HTTPException(422,'Opacity must be between 0 and 1')
@@ -68,7 +76,7 @@ def custom_image(s,g):
         layer=hillshade(g,cfg['dem']) if k=='hillshade' else contours(g,cfg['dem'],s.interval)[0] if k=='contours' else draw_vectors(g,cfg['vector_groups'][k])
         layer.putalpha(layer.getchannel('A').point(lambda a:round(a*opacity)))
         im=Image.alpha_composite(im,layer)
-        attr.append(cfg['attribution'])
+        attr.append(local_credits.get('dem' if k in ('contours','hillshade') else k,cfg['attribution']))
     return im.convert('RGB'),'; '.join(dict.fromkeys(attr)) or 'Blank background'
 def image(s,g):
     if s.base is not None:return custom_image(s,g)
@@ -91,7 +99,7 @@ def render_request(s,preview):
     try:
         g=geom(s,96 if preview else 300); im,attr=image(s,g)
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d)/'map.pdf';pdf(p,g,s.scale,s.lat,s.lon,'detail',im,attr)
+            p=Path(d)/'map.pdf';pdf(p,g,s.scale,s.lat,s.lon,'detail',im,attr,grid=s.grid)
             if preview:
                 import fitz
                 with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=96).tobytes('png')
@@ -140,10 +148,11 @@ def viewport(s:View):
             im=Image.new('RGB',(W,H),'#e9eee7');d=ImageDraw.Draw(im);d.text((12,12),'CALIBRATION ONLY - NO MAP DATA',fill='black')
         d=ImageDraw.Draw(im)
         import math
-        for e in range(math.ceil(bounds[0]/1000)*1000,math.floor(bounds[2]/1000)*1000+1,1000):
-            px=(e-bounds[0])/(2*dx)*W;d.line((px,0,px,H),fill='#81968a')
-        for n in range(math.ceil(bounds[1]/1000)*1000,math.floor(bounds[3]/1000)*1000+1,1000):
-            py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill='#81968a')
+        if s.grid:
+            for e in range(math.ceil(bounds[0]/1000)*1000,math.floor(bounds[2]/1000)*1000+1,1000):
+                px=(e-bounds[0])/(2*dx)*W;d.line((px,0,px,H),fill='#81968a')
+            for n in range(math.ceil(bounds[1]/1000)*1000,math.floor(bounds[3]/1000)*1000+1,1000):
+                py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill='#81968a')
         if attr:d.text((8,H-18),attr.encode('ascii','replace').decode(),fill='black')
         buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
     except HTTPException:raise

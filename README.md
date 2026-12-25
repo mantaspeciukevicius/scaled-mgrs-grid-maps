@@ -42,3 +42,35 @@ Run `python validate_print.py --approved-source topo` only after confirming sour
 
 ## v17 running-server validation
 Run `python smoke_http.py --url http://127.0.0.1:8769` after starting the service. This checks real HTTP responses, eight calibration PDF page dimensions, preview, viewport and invalid input. Tested against a local Uvicorn process (not Docker). Docker is unavailable in the test environment. Default binding is loopback; for access from another device use SSH port forwarding or a trusted LAN binding with firewall restrictions. Do not expose this unauthenticated application publicly. Remote source approval and actual geographic data remain outstanding.
+
+## LarkBox pilot
+
+The deployment uses a local OpenStreetMap base from an indexed Geofabrik
+GeoPackage. The browser defaults to it when configured. The two Copernicus
+elevation geocells cover the Vilnius and Labanoras validation sheets. For source
+terms, coverage and live observations, see [DATA_SOURCES.md](DATA_SOURCES.md).
+
+Build a configuration from the Geofabrik export’s inspected schema:
+
+```bash
+python index_geofabrik.py data/pilot/lithuania.gpkg data/pilot/lithuania-indexed.gpkg
+python configure_geofabrik.py data/pilot/lithuania-indexed.gpkg config.local.json \
+  --dem data/pilot/pilot-elevation.tif --container-data
+```
+
+With `MAP_CONFIG_FILE=./config.local.json` and `MAP_DATA=./data`, Compose mounts
+the configuration and data read-only. The pilot binds to 127.0.0.1:8769. Access
+it on LarkBox or through an authenticated SSH tunnel to port 8769.
+The application has no built-in authentication.
+
+```bash
+docker compose -p map-print-studio up -d --build --wait
+python smoke_http.py
+python validate_local_print.py --out validation/maps
+```
+
+The verification renders both locations in all eight paper/orientation/scale
+combinations and checks page dimensions, both grid axes, the 100 mm ruler and
+attribution. The optional `mgrs` package runs the independent reference test, and
+`cs2cs` enables the original PROJ CLI comparison. The PDF measurements are
+digital. On paper use actual size and measure the printed ruler.
