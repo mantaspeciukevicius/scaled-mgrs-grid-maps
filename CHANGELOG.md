@@ -106,3 +106,5 @@
 
 - Prepare the PDF and full-size PNG from one map render. Show each preparation stage on the map page and reveal the file links only after both are ready.
 - Clear previously prepared links when the print centre or settings change.
+
+- Add a collapsible source list to the app footer and GitHub README.

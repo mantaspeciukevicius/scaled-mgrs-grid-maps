@@ -32,6 +32,9 @@ requires a separate address dataset.
 
 ## Map sources
 
+<details>
+<summary>Show map sources</summary>
+
 - **OpenStreetMap** uses an indexed local Geofabrik GeoPackage.
 - **Official GRPK** uses a local Lithuanian FileGDB in EPSG:3346.
 - **Geoportal** can supply ORT10LT aerial imagery, ORT2LT high-resolution imagery,
@@ -39,6 +42,8 @@ requires a separate address dataset.
   per deployment. ORT2LT coverage varies by location.
 - **Terrain** uses a local elevation raster. The LarkBox Copernicus pilot covers
   the Vilnius and Labanoras areas. See [source terms and coverage](DATA_SOURCES.md).
+
+</details>
 
 ## Run locally
 
