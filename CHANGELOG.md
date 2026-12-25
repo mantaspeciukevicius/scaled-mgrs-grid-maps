@@ -85,3 +85,8 @@
 ## 2026-12-25 — Embedded print preview
 
 - Kept the decoded print preview on the draggable canvas so the embedded viewer does not have to display a second image request. The direct JPEG link remains available.
+
+## 2026-12-25 — Print preview positioning
+
+- Render a margin around browser print previews and use it to show the selected map moving beneath the sheet frame during drag.
+- Move the grid, true and magnetic north references into the white print footer.
