@@ -14,3 +14,4 @@ uvicorn
 httpx
 
 openlocationcode==1.0.1
+pygeomag==1.1.0

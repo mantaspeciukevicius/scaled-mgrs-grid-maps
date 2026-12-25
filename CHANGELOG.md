@@ -76,3 +76,8 @@
 
 - Display the working native print-image URL in the preview layout, with canvas fallback. Both surfaces support dragging the print centre.
 - Show the direct PDF download link as soon as the job starts. Opening it while the PDF renders displays a short waiting page that refreshes automatically.
+
+## 2026-12-25 — North references and map year
+
+- Add grid, true and magnetic north to geographic print sheets. The legend uses the projection convergence and local WMM2025 declination for the date of export.
+- Print the source map year when known. Set optional `source_years` in the local configuration, keyed by source ID. ORT10LT's edition range comes from the configured service.
