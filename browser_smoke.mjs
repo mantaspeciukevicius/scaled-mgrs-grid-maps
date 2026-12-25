@@ -191,14 +191,21 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
             :fetchWithNoSheet(path,...args);
         el('style').dispatchEvent(new Event('change'));
         await ready();
-        assert(!el('preview').hidden && el('summary').textContent.includes('20 mm grid'),'TOP50LKS preview failed with /sheet blocked');
+        assert((!el('preview').hidden || !el('previewphoto').hidden) && el('summary').textContent.includes('20 mm grid'),'TOP50LKS preview failed with /sheet blocked');
+        for(let i=0;i<60&&el('previewphoto').hidden;i++)await new Promise(resolve=>setTimeout(resolve,50));
+        assert(!el('previewphoto').hidden && el('preview').hidden && el('previewphoto').getBoundingClientRect().height>0,
+            'Native TOP50LKS preview is not visible below the controls');
+        assert(!el('previewphoto').draggable && typeof el('previewphoto').onpointerup==='function','Native preview drag is not connected');
+        const image=await fetch(el('directpreview').href);
+        assert(image.ok && image.headers.get('content-type').includes('image/jpeg'),'Direct preview image failed');
+        assert(el('previewphoto').naturalWidth>0,'Native preview image did not decode');
         window.fetch=fetchWithNoSheet;
         el('base').value='osm';
         el('base').dispatchEvent(new Event('change'));
         el('style').value='street';
         el('style').dispatchEvent(new Event('change'));
         await ready();
-        assert(!el('preview').hidden && pixels(el('preview'))>30,'Print preview has no geographic pixels');
+        assert((!el('preview').hidden || !el('previewphoto').hidden) && pixels(el('preview'))>30,'Print preview has no geographic pixels');
         const originalFetch=window.fetch;
         window.fetch=(path,...args)=>String(path).startsWith('/map-render/start/viewport/')
             ?Promise.resolve(new Response('Blocked',{status:403,statusText:'Blocked'}))
@@ -235,22 +242,18 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         el('download').click();
         await ready();
         assert(download,'PDF download did not start');
+        assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
         assert(!el('savepdf').hidden && el('savepdf').href.startsWith('blob:'),'Manual PDF save link is missing');
         const native=await fetch(el('directpdf').href);
         assert(native.ok && native.headers.get('content-disposition')?.includes('attachment'),'Direct PDF attachment failed');
         assert(new TextDecoder().decode((await native.arrayBuffer()).slice(0,5))==='%PDF-','Direct download is not a PDF');
-        const image=await fetch(el('directpreview').href);
-        assert(image.ok && image.headers.get('content-type').includes('image/jpeg'),'Direct preview image failed');
-        for(let i=0;i<30&&el('previewphoto').hidden;i++)await new Promise(resolve=>setTimeout(resolve,80));
-        assert(el('previewphoto').naturalWidth>0,'Native preview image did not decode');
-        assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
         el('preview').scrollIntoView();
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
     }
     assert(el('base').value==='osm','OSM is the active base');
     el('settings').requestSubmit();
     await ready();
-    assert(!el('preview').hidden && pixels(el('preview'))>30,'Missing print preview');
+    assert((!el('preview').hidden || !el('previewphoto').hidden) && pixels(el('preview'))>30,'Missing print preview');
     if (${process.argv.includes('--geoportal')}) {
         for(const id of ['aerial','aerial2','topo','detail']){
             const option=[...el('base').options].find(item=>item.value===id);
@@ -335,7 +338,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     assert(Number(el('lat').value)>beforeKey,'Keyboard navigation did not move north');
     el('settings').requestSubmit();
     await ready();
-    assert(!el('preview').hidden,'Update preview did not restore the sheet');
+    assert((!el('preview').hidden || !el('previewphoto').hidden),'Update preview did not restore the sheet');
     window.fetch=originalFetch;
     let downloaded;
     const originalClick=HTMLAnchorElement.prototype.click;

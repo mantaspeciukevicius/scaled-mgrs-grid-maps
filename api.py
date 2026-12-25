@@ -419,6 +419,15 @@ def compact_print_view(job_id:str,attempt:str,request:Request):
 def print_file(job_id:str):
     with jobs_lock:
         job=jobs.get(job_id)
+        if job and 'finished' not in job:
+            return HTMLResponse(
+                '<!doctype html><meta name="viewport" content="width=device-width">'
+                '<meta http-equiv="refresh" content="3"><title>Preparing PDF</title>'
+                '<p>LarkBox is preparing your PDF. This page will retry in three seconds.</p>',
+                headers={'Cache-Control':'no-store'},
+            )
+        if job and job.get('status',200)!=200:
+            raise HTTPException(job['status'],job['detail'])
         if not job or job.get('media_type')!='application/pdf' or time.monotonic()-job['finished']>job['ttl']:
             raise HTTPException(404,'PDF expired or not found. Generate it again to get a new link.')
         body=job['body']

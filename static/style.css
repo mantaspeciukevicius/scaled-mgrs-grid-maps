@@ -20,5 +20,5 @@ body>section #viewport{max-width:min(100%,85vh);margin:auto}
 #settings details{border:1px solid #ccd3ce;padding:10px;border-radius:5px}
 #settings summary{cursor:pointer;font-weight:600}
 #stage{position:relative}
-#previewphoto{position:absolute;max-width:calc(100% - 32px);max-height:75vh;object-fit:contain;pointer-events:none}
-#preview[hidden]+#previewphoto{display:none}
+#previewphoto{display:block;max-width:100%;max-height:75vh;object-fit:contain;cursor:grab;touch-action:none}
+#previewphoto[hidden]{display:none}

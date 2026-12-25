@@ -101,6 +101,11 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
         start=await startRequest();
     }
     const {job}=await start.json();
+    if(kind==='pdf'){
+        const link=$('directpdf');
+        link.href=`/print-file/${job}/map.pdf`;
+        link.hidden=false;
+    }
     const path=`/map-render/result/${job}`;
     const get=async (suffix='',query)=>(await request(path+suffix,undefined,'application/json',operation,source,query,job)).json();
     const deadline=Date.now()+timeout;
@@ -180,18 +185,25 @@ async function paint(canvas,blob) {
 async function paintMap(canvas,kind,settings) {
     const {blob,job,source,sheet}=await renderMap(kind,settings);
     try {
-        await paint(canvas,blob);
         if(kind==='preview'){
             const link=$('directpreview');
+            const photo=$('previewphoto');
             link.href=`/print-image/${job}/${newAttempt()}`;
             link.hidden=false;
-            const photo=$('previewphoto');
+            await paint(canvas,blob);
             photo.hidden=true;
             const url=link.href;
-            photo.onload=()=>{if(photo.src===url&&!canvas.hidden)photo.hidden=false;};
+            photo.onload=()=>{
+                if(photo.src===url && link.href===url && !canvas.hidden){
+                    photo.hidden=false;
+                    canvas.hidden=true;
+                }
+            };
             photo.onerror=()=>{photo.hidden=true;};
             photo.src=url;
-            canvas.scrollIntoView({block:'nearest'});
+            $('stage').scrollIntoView({block:'nearest'});
+        } else {
+            await paint(canvas,blob);
         }
         return sheet;
     }catch{
@@ -231,6 +243,13 @@ async function task(fn) {
         for(const button of buttons)button.disabled=false;
     }
 }
+function clearPrintImage() {
+    $('preview').hidden=true;
+    $('previewphoto').hidden=true;
+    $('directpreview').hidden=true;
+    $('directpreview').removeAttribute('href');
+}
+
 async function preview(p=payload()) {
     if(!$('style').value)throw Error('Choose a print style first.');
     $('printpanel').hidden=false;
@@ -240,7 +259,7 @@ async function preview(p=payload()) {
     $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
-$('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();$('preview').hidden=true;last=null;$('summary').textContent='Location changed. Update preview for this area.';});
+$('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();clearPrintImage();last=null;$('summary').textContent='Location changed. Update preview for this area.';});
 async function locatePlusCode() {
     const {lat,lon}=payload();
     const text=$('pluscode').value.trim();
@@ -252,7 +271,7 @@ async function locatePlusCode() {
     $('lat').value=result.lat;
     $('lon').value=result.lon;
     last=null;
-    $('preview').hidden=true;
+    clearPrintImage();
     $('coords').textContent='';
     $('summary').textContent=`${result.code?'Plus Code '+result.code:'Location found'}. Select a print style or update the preview.`;
 }
@@ -285,6 +304,9 @@ $('download').onclick=()=>task(async()=>{
 $('preview').onpointerdown=e=>{if(busy||!last)return;start=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);};
 $('preview').onpointercancel=()=>{start=null;};
 $('preview').onpointerup=e=>{if(!start||!last)return;const [x,y]=start;start=null;const r=e.currentTarget.getBoundingClientRect();const pw=last.paper==='A4'?210:297,ph=last.paper==='A4'?297:420;const w=last.landscape?ph:pw,h=last.landscape?pw:ph;const dx=(x-e.clientX)/r.width*w/(w-20),dy=(e.clientY-y)/r.height*h/(h-30);if(Math.abs(dx)+Math.abs(dy)<.005)return;task(async()=>{const p=await(await request(`/move/${newAttempt()}`,{...last,east_fraction:dx,north_fraction:dy},'application/json','/move')).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview({...last,...p});});};
+for(const event of ['onpointerdown','onpointerup','onpointercancel']){
+    $('previewphoto')[event]=$('preview')[event];
+}
 const healthReady=request('/health').then(r=>r.json()).then(h=>{$('health').textContent=`v${h.version} | ${h.remote_enabled?'Remote enabled':'Local only'}`;for(const o of $('mode').options){if(['aerial','topo','detail','hybrid'].includes(o.value)&&!h.remote_enabled)o.disabled=true;if(['local','hybrid'].includes(o.value)&&!h.local_configured)o.disabled=true;}});
 
 const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{baseCatalog=c.bases;for(const b of c.bases){const o=new Option(({blank:'Blank',aerial:'ORT10LT',aerial2:'ORT2LT',topo:'TOP50LKS',detail:'GRPK (Geoportal)',osm:'OpenStreetMap',grpk_local:'GRPK (local)'})[b.id],b.id);o.disabled=!b.available;$('base').add(o);}for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}if(c.bases.some(b=>b.id==='osm'&&b.available))$('base').value='osm';});
@@ -380,7 +402,7 @@ async function panView(dx,dy) {
         $('lat').value=centre.lat;
         $('lon').value=centre.lon;
         last=null;
-        $('preview').hidden=true;
+        clearPrintImage();
         $('summary').textContent='Print centre moved. Select Update preview to see the new sheet.';
         $('coords').textContent='';
     } finally {
@@ -452,7 +474,7 @@ $('style').onchange=()=>{
 
 $('base').onchange=()=>{
     $('style').value='';
-    $('preview').hidden=true;
+    clearPrintImage();
     last=null;
     $('summary').textContent='Choose a print style for this source.';
     updateStyles();
