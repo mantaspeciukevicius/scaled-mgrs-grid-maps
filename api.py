@@ -138,10 +138,24 @@ def image(s,g):
     im=compose(g,sources,dem,s.interval,base) if sources or dem else base
     attr='; '.join(x for x in [REMOTE_CREDITS.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
     return im,attr
-def render_request(s,preview,request_id):
+def render_request(s,preview,request_id,include_margin=False):
     if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
-        g=geom(s,96 if preview else 300); im,attr=image(s,g)
+        g=geom(s,96 if preview else 300)
+        margin_image=None
+        if include_margin:
+            pw,ph,w,h,sr,(x0,y0,x1,y1),width,height=g
+            px,py=round(width*.175),round(height*.175)
+            dx,dy=(x1-x0)*px/width,(y1-y0)*py/height
+            try:
+                margin_image,attr=image(s,(pw,ph,w*(width+2*px)/width,h*(height+2*py)/height,
+                    sr,(x0-dx,y0-dy,x1+dx,y1+dy),width+2*px,height+2*py))
+            except Exception:
+                logger.warning('Surrounding print map failed id=%s',request_id,exc_info=True)
+            if margin_image is not None:
+                im=margin_image.crop((px,py,px+width,py+height))
+        if margin_image is None:
+            im,attr=image(s,g)
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'map.pdf'
             source=s.base or s.mode
@@ -150,7 +164,13 @@ def render_request(s,preview,request_id):
             if preview:
                 import fitz
                 with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=96).tobytes('png')
-                return Response(data,media_type='image/png',headers={'Cache-Control':'no-store'})
+                response=Response(data,media_type='image/png',headers={'Cache-Control':'no-store'})
+                if margin_image is not None:
+                    buffer=io.BytesIO()
+                    margin_image.thumbnail((1000,1000))
+                    margin_image.save(buffer,format='JPEG',quality=72,optimize=True)
+                    response.print_margin=buffer.getvalue()
+                return response
             return Response(p.read_bytes(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store'})
     except RemoteCoverageError as e:raise HTTPException(422,str(e)) from e
     except HTTPException:raise
@@ -305,9 +325,11 @@ def render_job(job_id,kind,settings,request):
         if kind=='viewport':
             response=viewport(settings,request)
         else:
-            response=render_request(settings,kind=='preview',request.state.request_id)
+            response=render_request(settings,kind=='preview',request.state.request_id,include_margin=kind=='preview')
         result={'body':response.body,'media_type':response.media_type,'status':200}
-        if kind=='preview':result['sheet']=sheet(settings)
+        if kind=='preview':
+            result['sheet']=sheet(settings)
+            result['print_margin']=getattr(response,'print_margin',None)
     except HTTPException as error:
         result={'detail':error.detail,'status':error.status_code}
     except Exception:
@@ -334,12 +356,15 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
         if sum('finished' not in job for job in jobs.values())>=2:
             raise HTTPException(429,'Map renderer is busy. Try again shortly.')
         # Bound retained raster/PDF results on this single-user LarkBox.
-        retained=sum(len(job.get('body',b'')) for job in jobs.values())
+        def retained_bytes(job):
+            return len(job.get('body',b''))+len(job.get('print_margin') or b'')
+
+        retained=sum(map(retained_bytes,jobs.values()))
         for key in list(jobs):
             if len(jobs)<24 and retained<=96*1024*1024:
                 break
             if 'finished' in jobs[key]:
-                retained-=len(jobs[key].get('body',b''))
+                retained-=retained_bytes(jobs[key])
                 del jobs[key]
         jobs[job_id]={'ttl':PDF_JOB_TTL if kind=='pdf' else JOB_TTL}
         executor.submit(render_job,job_id,kind,parsed,request)
@@ -388,6 +413,16 @@ def render_result(job_id:str,part:int|None=None,poll:int|None=None,
                 chunk=body[part*CHUNK_SIZE:(part+1)*CHUNK_SIZE]
                 result={'part':part,'data':base64.b64encode(chunk).decode('ascii')}
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+
+@app.get('/print-margin/{job_id}',include_in_schema=False)
+def print_margin(job_id:str):
+    with jobs_lock:
+        job=jobs.get(job_id)
+        if not job or not job.get('print_margin') or time.monotonic()-job['finished']>job['ttl']:
+            raise HTTPException(404,'Surrounding print map unavailable')
+        body=job['print_margin']
+    return Response(body,media_type='image/jpeg',headers={'Cache-Control':'no-store'})
 
 
 @app.get('/print-view/{job_id}/{attempt}',include_in_schema=False)

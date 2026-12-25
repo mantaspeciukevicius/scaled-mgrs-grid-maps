@@ -78,16 +78,20 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
             c.line(X(e),Y(y0),X(e),Y(y1));c.drawCentredString(X(e),Y(y1)+3,str(e//1000))
         for n in range(math.ceil(y0/1000)*1000,math.floor(y1/1000)*1000+1,1000):
             c.line(X(x0),Y(n),X(x1),Y(n));c.drawRightString(X(x0)-3,Y(n)-2,str(n//1000))
-    if image:draw_north_reference(c,(pw-10)*mm,(ph-10)*mm,lat,lon,sr)
+    if image:draw_north_reference(c,(pw-10)*mm,7*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
     year=source_year or ('2024–2026' if service in ('aerial','hybrid') else None)
     edition=f' | Map year: {year}' if image and year else ''
-    c.drawString(10*mm,16*mm,f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {encode(lat,lon)} | Grid north up{edition}')
+    footer_width=(w-77 if image else w)*mm
+    details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {encode(lat,lon)} | Grid north up{edition}'
+    lines=simpleSplit(details,'Helvetica',8,footer_width)
+    for i,line in enumerate(lines):
+        c.drawString(10*mm,(17.5-i*3)*mm,line)
     credit=(attribution or REMOTE_CREDITS.get(service,'Map imagery')) if image else 'No geographic imagery.'
     c.setFont('Helvetica',7)
-    for i,line in enumerate(simpleSplit('Print actual size (100%). '+credit,'Helvetica',7,w*mm)):
-        c.drawString(10*mm,(12-i*3)*mm,line)
+    for i,line in enumerate(simpleSplit('Print actual size (100%). '+credit,'Helvetica',7,footer_width)):
+        c.drawString(10*mm,(17.5-(len(lines)+i)*2.8)*mm,line)
     c.line((pw-110)*mm,4*mm,(pw-10)*mm,4*mm);c.drawRightString((pw-10)*mm,5*mm,'100 mm')
     c.save()
 if __name__=='__main__':

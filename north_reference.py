@@ -3,7 +3,7 @@ from datetime import date
 
 from pygeomag import GeoMag
 from pyproj import Proj
-from reportlab.lib.colors import HexColor, white
+from reportlab.lib.colors import HexColor
 from reportlab.lib.units import mm
 
 
@@ -15,27 +15,25 @@ def north_angles(lat, lon, epsg, day):
     return true_from_grid,declination
 
 
-def draw_north_reference(canvas, right, top, lat, lon, epsg):
+def draw_north_reference(canvas, right, bottom, lat, lon, epsg):
     day = date.today()
     true, declination = north_angles(lat,lon,epsg,day)
-    x,y = right-55*mm,top-29*mm
+    x,y = right-72*mm,bottom
     ink = HexColor('#233b32')
     canvas.saveState()
-    canvas.setFillColor(white)
     canvas.setStrokeColor(ink)
     canvas.setLineWidth(.4)
-    canvas.rect(x,y,54*mm,28*mm,stroke=1,fill=1)
     canvas.setFillColor(ink)
     canvas.setFont('Helvetica-Bold',7)
     for i,(label,angle) in enumerate((
         ('GN',0),('TN',true),('MN',None if declination is None else true+declination)
     )):
-        centre=x+(9+17*i)*mm
-        canvas.drawCentredString(centre,y+13*mm,label)
+        centre=x+(3+7*i)*mm
+        canvas.drawCentredString(centre,y,label)
         if angle is None:
             continue
         canvas.saveState()
-        canvas.translate(centre,y+17*mm)
+        canvas.translate(centre,y+3.5*mm)
         canvas.rotate(-angle)
         arrow=canvas.beginPath()
         for j,(dx,dy) in enumerate(((-.35,0),(.35,0),(.35,4),(1.6,4),(0,7),(-1.6,4),(-.35,4))):
@@ -48,11 +46,11 @@ def draw_north_reference(canvas, right, top, lat, lon, epsg):
         return f'{abs(value):.1f}° '+('E' if value>=0 else 'W')
 
     canvas.setFont('Helvetica',6)
-    canvas.drawString(x+2*mm,y+9*mm,f'True from grid {bearing(true)}')
+    canvas.drawString(x+24*mm,y+9*mm,f'True from grid {bearing(true)}')
     if declination is not None:
-        canvas.drawString(x+2*mm,y+5.5*mm,
+        canvas.drawString(x+24*mm,y+5*mm,
                           f'Decl. {bearing(declination)} | Mag. from grid {bearing(true+declination)}')
-        canvas.drawString(x+2*mm,y+2*mm,f'WMM2025 · {day.isoformat()} · sheet centre')
+        canvas.drawString(x+24*mm,y+1*mm,f'WMM2025 · {day.isoformat()} · sheet centre')
     else:
-        canvas.drawString(x+2*mm,y+5.5*mm,'Magnetic north unavailable for this model date')
+        canvas.drawString(x+24*mm,y+5*mm,'Magnetic north unavailable for this model date')
     canvas.restoreState()

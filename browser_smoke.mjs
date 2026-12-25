@@ -195,6 +195,18 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         assert(el('preview').getBoundingClientRect().height>0 && pixels(el('preview'))>30,
             'TOP50LKS preview canvas is blank or hidden below the controls');
         assert(typeof el('preview').onpointerup==='function','Preview drag is not connected');
+        for(let i=0;i<60&&!printContext.bitmap;i++)await new Promise(resolve=>setTimeout(resolve,50));
+        assert(printContext.bitmap?.width>0,'Surrounding print map did not load');
+        const proof=el('preview');
+        proof.setPointerCapture=()=>{};
+        const box=proof.getBoundingClientRect();
+        const pointer={pointerId:1,clientX:box.left+box.width/2,clientY:box.top+box.height/2};
+        proof.dispatchEvent(new PointerEvent('pointerdown',pointer));
+        proof.dispatchEvent(new PointerEvent('pointermove',{...pointer,clientX:pointer.clientX+30}));
+        assert(!el('previewdrag').hidden&&pixels(el('previewdrag'))>30,
+            'Print map did not draw immediately during drag');
+        proof.dispatchEvent(new PointerEvent('pointercancel',pointer));
+        assert(el('previewdrag').hidden,'Cancelling a drag did not restore the sheet');
         const image=await fetch(el('directpreview').href);
         assert(image.ok && image.headers.get('content-type').includes('image/jpeg'),'Direct preview image failed');
         window.fetch=fetchWithNoSheet;
