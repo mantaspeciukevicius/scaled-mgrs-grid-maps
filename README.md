@@ -4,6 +4,9 @@ A self-hosted web app for finding locations in Lithuania and printing maps at
 1:25,000 or 1:50,000. It supports A4 and A3, portrait and landscape, a vector
 1 km MGRS grid, and a 100 mm calibration ruler.
 
+[Open Map Print Studio](https://maps.mantasdev.com/) from Mantas Dev or directly.
+Cloudflare may ask you to complete a browser check.
+
 ## Make a map
 
 1. Drag the navigation map at the top or search by Google Maps Plus Code,
@@ -12,12 +15,14 @@ A self-hosted web app for finding locations in Lithuania and printing maps at
    shows the print preview. Source selection and saved configurations have
    separate controls. Expand **Custom overlays** for overlay choices and opacity.
 3. Choose paper, orientation and scale. The browser defaults to 1:50,000.
-   After changing the print settings or centre, select **Update preview**.
+   Select **Update preview** after changing the print settings. Drag the print
+   preview for small centre adjustments. It draws from a pre-rendered margin
+   while you move, then refreshes the sheet after you release.
 4. Select **Download PDF**. Print at actual size (100%) and measure the
    calibration ruler. Each kilometre measures 20 mm at 1:50,000 or 40 mm
    at 1:25,000.
 
-Geographic PDFs include a **north reference** at the sheet centre. GN is grid
+The white PDF footer shows the **north reference** for the sheet centre. GN is grid
 north, TN is true north, and MN is magnetic north. The date beside WMM2025 is
 the magnetic-model calculation date. **Map year** in the footer identifies
 a known source edition or extract year. Optional local `source_years` entries
