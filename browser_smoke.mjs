@@ -391,8 +391,8 @@ if(check.exceptionDetails || errors.length) {
 }
 
 if (proxy) {
-    if(!allSources && (blockedPrint.start<2 || !blockedPrint.poll || blockedPrint.slices<1)){
-        console.error('Print transfer regression did not exercise the blocked start, poll and chunk paths',blockedPrint);
+    if(!allSources && (blockedPrint.start<2 || !blockedPrint.poll || blockedPrint.slices!==0)){
+        console.error('Print readiness test did not retry blocked start and poll requests or attempted chunk transfers',blockedPrint);
         process.exitCode=1;
     }
     const paths = requestsThroughProxy.filter(request=>request.method==='GET').map(request=>request.path);
