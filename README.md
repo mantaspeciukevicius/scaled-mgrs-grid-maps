@@ -111,3 +111,11 @@ empty ORT2LT export and suggests ORT10LT.
 Run `python validate_geoportal_print.py` against the deployment to create and
 measure A4 landscape proofs over Vilnius and Labanoras. `--site` and
 `--variant` narrow the checks. The output directory is local to the operator.
+
+### Map workspace controls
+
+Drag the map or focus it and use the arrow keys to move the print centre.
+Use the zoom buttons, wheel, or plus/minus keys to change the navigation zoom.
+The red rectangle shows the print footprint for the selected paper and scale.
+After moving the centre, select **Update preview** to render the new sheet.
+The PDF button uses the selected centre and print settings.

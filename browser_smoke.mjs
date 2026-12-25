@@ -102,6 +102,12 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     el('preset').dispatchEvent(new Event('change'));
     await ready();
     assert(contour.checked && el('contours-opacity').value==='42' && !el('grid').checked,'Saved preset did not restore layers');
+    const requests=[];
+    const originalFetch=window.fetch;
+    window.fetch=(path,...args)=>{
+        requests.push(path);
+        return originalFetch(path,...args);
+    };
     const previousLon=Number(el('lon').value);
     const target=el('viewport');
     target.setPointerCapture=()=>{};
@@ -111,6 +117,24 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     target.dispatchEvent(new PointerEvent('pointerup',{clientX:225,clientY:110}));
     await ready();
     assert(Number(el('lon').value)<previousLon,'Drag did not update longitude');
+    assert(requests.includes('/viewport') && !requests.includes('/preview'),'Panning regenerated the print preview');
+    assert(el('preview').hidden,'The previous sheet is still shown after moving the print centre');
+    const beforeWheel=el('viewstatus').textContent;
+    requests.length=0;
+    target.focus();
+    for(let i=0;i<3;i++)target.dispatchEvent(new WheelEvent('wheel',{deltaY:-90,cancelable:true}));
+    for(let i=0;i<60&&!requests.includes('/viewport');i++)await new Promise(resolve=>setTimeout(resolve,25));
+    await ready();
+    assert(requests.filter(path=>path==='/viewport').length===1,'Wheel gesture did not coalesce into one viewport render');
+    assert(el('viewstatus').textContent!==beforeWheel && el('scale').value===scale,'Wheel zoom changed the print scale');
+    const beforeKey=Number(el('lat').value);
+    target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',cancelable:true}));
+    await ready();
+    assert(Number(el('lat').value)>beforeKey,'Keyboard navigation did not move north');
+    el('settings').requestSubmit();
+    await ready();
+    assert(!el('preview').hidden,'Update preview did not restore the sheet');
+    window.fetch=originalFetch;
     let downloaded;
     const originalClick=HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click=function() {
@@ -123,7 +147,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     const pdf=await downloaded;
     assert(new TextDecoder().decode(pdf.slice(0,5))==='%PDF-','Download body is not a PDF');
     HTMLAnchorElement.prototype.click=originalClick;
-    return 'PASS OSM default, preview, navigation zoom, MGRS search, forest preset, saved opacity and grid setting, drag, PDF download';
+    return 'PASS OSM default, preview, navigation zoom, MGRS search, forest preset, saved settings, drag without preview render, batched wheel zoom, keyboard pan, PDF download';
 })()`});
 if(check.exceptionDetails || errors.length) {
     console.error(check.exceptionDetails?.exception?.description || errors);
