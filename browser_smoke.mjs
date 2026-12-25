@@ -7,6 +7,7 @@ const requestsThroughProxy = [];
 const cachedResponses = new Map();
 const blockedPrint = {start:0,poll:0,slices:0};
 const printJobs = new Set();
+const previewJobs = new Set();
 let base = upstream;
 let proxy;
 if (restricted) {
@@ -32,6 +33,11 @@ if (restricted) {
             return;
         }
         const match=target.pathname.match(/^\/map-render\/result\/([^/]+)\/(poll|slice)\//);
+        if(!allSources && match?.[2]==='slice' && previewJobs.has(match[1])){
+            response.writeHead(403,'Blocked');
+            response.end('Blocked');
+            return;
+        }
         if(!allSources && match?.[2]==='poll' && printJobs.has(match[1]) && !blockedPrint.poll++){
             response.writeHead(403,'Blocked');
             response.end('Blocked');
@@ -52,6 +58,8 @@ if (restricted) {
                     const body=Buffer.concat(chunks);
                     if(!allSources && /\/map-render\/start\/(pdf|preview)\//.test(target.pathname) && incoming.statusCode===202)
                         printJobs.add(JSON.parse(body).job);
+                    if(target.pathname.startsWith('/map-render/start/preview/') && incoming.statusCode===202)
+                        previewJobs.add(JSON.parse(body).job);
                     if(!allSources && match?.[2]==='slice' && body.length>16000){
                         blockedPrint.slices++;
                         response.writeHead(403,'Blocked');
@@ -350,7 +358,7 @@ if(check.exceptionDetails || errors.length) {
 }
 
 if (proxy) {
-    if(!allSources && (blockedPrint.start<2 || !blockedPrint.poll || blockedPrint.slices<2)){
+    if(!allSources && (blockedPrint.start<2 || !blockedPrint.poll || blockedPrint.slices<1)){
         console.error('Print transfer regression did not exercise the blocked start, poll and chunk paths',blockedPrint);
         process.exitCode=1;
     }
@@ -361,5 +369,6 @@ if (proxy) {
         if (['preview','pdf'].some(kind=>!paths.some(path=>path.startsWith('/map-render/start/'+kind+'/')))) process.exitCode=1;
     }
     if(allSources && !paths.some(path=>path.startsWith('/map-render/start/viewport/')))process.exitCode=1;
+    if(!allSources && !paths.some(path=>path.startsWith('/print-view/')))process.exitCode=1;
     proxy.close();
 }

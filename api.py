@@ -385,3 +385,29 @@ def render_result(job_id:str,part:int|None=None,poll:int|None=None,
                 chunk=body[part*CHUNK_SIZE:(part+1)*CHUNK_SIZE]
                 result={'part':part,'data':base64.b64encode(chunk).decode('ascii')}
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+
+@app.get('/print-view/{job_id}/{attempt}',include_in_schema=False)
+def compact_print_view(job_id:str,attempt:str):
+    """Deliver the screen preview as a small HTML response."""
+    from PIL import Image
+
+    with jobs_lock:
+        job=jobs.get(job_id)
+        if not job or not job.get('sheet') or time.monotonic()-job['finished']>job['ttl']:
+            raise HTTPException(404,'Print preview expired or not found')
+        body=job['body']
+    with Image.open(io.BytesIO(body)) as raster:
+        raster.thumbnail((760,760),Image.Resampling.LANCZOS)
+        rgb=raster.convert('RGB')
+        for quality in (65,50,35):
+            output=io.BytesIO()
+            rgb.save(output,format='JPEG',quality=quality,optimize=True)
+            if output.tell()<=80*1024:
+                break
+    encoded=base64.b64encode(output.getvalue()).decode('ascii')
+    logger.info('compact print preview served id=%s bytes=%s',job_id,output.tell())
+    return HTMLResponse(
+        f'<!doctype html><title>Print preview</title><script type="application/json" id="print-image">"{encoded}"</script>',
+        headers={'Cache-Control':'no-store'},
+    )
