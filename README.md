@@ -44,9 +44,20 @@ cp .env.example .env
 docker compose up -d --build --wait
 ```
 
-Open `http://127.0.0.1:8769/` on the host. For access from another machine, use
-an authenticated SSH tunnel. The app binds to localhost by default and has no
-built-in authentication.
+Open `http://127.0.0.1:8769/` on the host. For a phone on a trusted LAN,
+add a port mapping for the server’s LAN address in a local
+`compose.override.yaml`, keeping the loopback binding:
+
+```yaml
+services:
+  maps:
+    ports:
+      - "192.168.0.37:8769:8000"
+```
+
+Replace the example IP with the server’s LAN IP, run `docker compose up -d maps`,
+and open that IP on port 8769 from the phone. For remote access, use an
+authenticated tunnel. The app has no built-in authentication.
 
 ### Configure local data
 
