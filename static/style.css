@@ -2,3 +2,5 @@
 .viewtools{display:flex;gap:8px;margin-bottom:8px}.viewtools button{width:auto}#viewport{position:relative;overflow:hidden;background:#d3d9d4;touch-action:none;cursor:grab}#viewimage{display:block;width:100%;height:auto;user-select:none;pointer-events:none}#printrect{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid #b52e25;box-shadow:0 0 0 2000px #0002;pointer-events:none}#viewport:active{cursor:grabbing}
 
 #viewport:focus-visible{outline:2px solid #294b3b;outline-offset:3px}
+
+#viewimage[hidden],#printrect[hidden]{display:none}

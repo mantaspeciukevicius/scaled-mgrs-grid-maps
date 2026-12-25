@@ -1,15 +1,43 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
-import io,json,os,tempfile,threading
+import io,json,logging,os,tempfile,threading,time
+from uuid import uuid4
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI,HTTPException
+from fastapi import FastAPI,HTTPException,Query,Request
 from fastapi.responses import Response
-from pydantic import BaseModel,Field,ConfigDict
+from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from render import geometry,mosaic,pdf,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
 from compose_map import compose
 from mgrs_lt import encode,decode
 app=FastAPI(title='Map Print Studio',version='0.17.0')
 lock=threading.BoundedSemaphore(1)
+logger=logging.getLogger('uvicorn.error')
+
+@app.middleware('http')
+async def log_request(request:Request,call_next):
+    request_id=uuid4().hex[:12]
+    request.state.request_id=request_id
+    started=time.perf_counter()
+    status=500
+    try:
+        response=await call_next(request)
+        status=response.status_code
+        response.headers['X-Request-ID']=request_id
+        response.headers['Referrer-Policy']='no-referrer'
+        return response
+    finally:
+        if request.url.path!='/health' or status>=400:
+            logger.info('request id=%s method=%s path=%s status=%s ms=%.0f',
+                        request_id,request.method,request.url.path,status,
+                        (time.perf_counter()-started)*1000)
+
+def parse_settings(model,settings):
+    try:
+        return model.model_validate_json(settings)
+    except ValidationError as error:
+        raise HTTPException(422,error.errors(include_input=False,include_context=False,
+                                             include_url=False)) from error
+
 LOCAL_BASES={'osm':'osm','grpk_local':'grpk'}
 OVERLAY_ORDER=('grpk','osm','forest','wetlands','compartments','water','hillshade',
                'contours','buildings','roads','tracks','forest_boundaries','forest_lines','names')
@@ -107,7 +135,7 @@ def image(s,g):
     im=compose(g,sources,dem,s.interval,base) if sources or dem else base
     attr='; '.join(x for x in [REMOTE_CREDITS.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
     return im,attr
-def render_request(s,preview):
+def render_request(s,preview,request_id):
     if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
         g=geom(s,96 if preview else 300); im,attr=image(s,g)
@@ -121,12 +149,13 @@ def render_request(s,preview):
     except RemoteCoverageError as e:raise HTTPException(422,str(e)) from e
     except HTTPException:raise
     except Exception as e:
-        import logging;logging.exception('Render failed');raise HTTPException(502,'Map rendering failed; inspect server log') from e
+        logger.exception('render failure id=%s source=%s preview=%s',request_id,s.base or s.mode,preview)
+        raise HTTPException(502,'Map rendering failed') from e
     finally:lock.release()
 @app.post('/preview')
-def preview(s:Sheet):return render_request(s,True)
+def preview(s:Sheet,request:Request):return render_request(s,True,request.state.request_id)
 @app.post('/pdf')
-def download(s:Sheet):return render_request(s,False)
+def download(s:Sheet,request:Request):return render_request(s,False,request.state.request_id)
 
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -144,12 +173,12 @@ def move(s:Move):
     return {'lat':lat,'lon':lon}
 app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
 @app.get('/',include_in_schema=False)
-def home():return FileResponse(Path(__file__).parent/'static/index.html')
+def home():return FileResponse(Path(__file__).parent/'static/index.html',headers={'Cache-Control':'no-cache'})
 
 class View(Sheet):
     zoom:float=Field(1.5,ge=0.5,le=4)
 @app.post('/viewport')
-def viewport(s:View):
+def viewport(s:View,request:Request):
     from PIL import Image,ImageDraw
     if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
@@ -172,5 +201,32 @@ def viewport(s:View):
         buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
     except RemoteCoverageError as e:raise HTTPException(422,str(e)) from e
     except HTTPException:raise
-    except Exception as e:raise HTTPException(502,'Viewport rendering failed') from e
+    except Exception as e:
+        logger.exception('viewport failure id=%s source=%s',request.state.request_id,s.base or s.mode)
+        raise HTTPException(502,'Viewport rendering failed') from e
     finally:lock.release()
+
+# Read-only browser routes for preview transports that decline POST.
+@app.get('/sheet',include_in_schema=False)
+def sheet_get(settings:str=Query(max_length=4096)):
+    return sheet(parse_settings(Sheet,settings))
+
+@app.get('/coordinates/decode',include_in_schema=False)
+def decode_get(settings:str=Query(max_length=4096)):
+    return dec(parse_settings(Reference,settings))
+
+@app.get('/move',include_in_schema=False)
+def move_get(settings:str=Query(max_length=4096)):
+    return move(parse_settings(Move,settings))
+
+@app.get('/preview',include_in_schema=False)
+def preview_get(request:Request,settings:str=Query(max_length=4096)):
+    return preview(parse_settings(Sheet,settings),request)
+
+@app.get('/pdf',include_in_schema=False)
+def download_get(request:Request,settings:str=Query(max_length=4096)):
+    return download(parse_settings(Sheet,settings),request)
+
+@app.get('/viewport',include_in_schema=False)
+def viewport_get(request:Request,settings:str=Query(max_length=4096)):
+    return viewport(parse_settings(View,settings),request)

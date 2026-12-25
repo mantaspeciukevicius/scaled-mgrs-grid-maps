@@ -1,4 +1,43 @@
-const base = process.argv[2] || 'http://127.0.0.1:8769';
+import http from 'node:http';
+
+const upstream = process.argv[2] || 'http://127.0.0.1:8769';
+const restricted = process.argv.includes('--restricted-preview');
+const requestsThroughProxy = [];
+let base = upstream;
+let proxy;
+if (restricted) {
+    // Model a preview that allows reads and same-origin images only.
+    proxy = http.createServer((request,response) => {
+        if(!request.url.startsWith('/') || request.url.startsWith('//')){
+            response.writeHead(400);
+            response.end();
+            return;
+        }
+        const target = new URL(request.url,upstream);
+        requestsThroughProxy.push({method:request.method,path:target.pathname});
+        if(request.method!=='GET'){
+            response.writeHead(403,'Blocked');
+            response.end('Blocked');
+            return;
+        }
+        const forwarded=http.get(target, incoming => {
+            response.writeHead(incoming.statusCode,{
+                ...incoming.headers,
+                'content-security-policy':"img-src 'self'",
+            });
+            incoming.pipe(response);
+        });
+        forwarded.on('error', () => {
+            response.writeHead(502);
+            response.end('Upstream unavailable');
+        });
+        response.on('close',()=>forwarded.destroy());
+    });
+    await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
+    base='http://127.0.0.1:'+proxy.address().port;
+    const rejected=await fetch(base+'/sheet',{method:'POST'});
+    if(rejected.status!==403)throw Error('Preview test did not block POST');
+}
 const endpoint = 'http://127.0.0.1:19322';
 const target = (await (await fetch(endpoint + '/json/list')).json()).find(x => x.type === 'page');
 const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -23,7 +62,7 @@ function command(method, params={}) {
 }
 await command('Page.enable');
 await command('Runtime.enable');
-await command('Emulation.setDeviceMetricsOverride',{width:1450,height:1100,deviceScaleFactor:1,mobile:false});
+await command('Emulation.setDeviceMetricsOverride',{width:restricted?390:1450,height:restricted?844:1100,deviceScaleFactor:1,mobile:restricted});
 const loaded = new Promise(resolve => {
     ws.addEventListener('message', function listener({data}) {
         if (JSON.parse(data).method === 'Page.loadEventFired') {
@@ -47,6 +86,33 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         throw Error('UI did not become ready');
     };
     await ready();
+    if (${restricted}) {
+        assert(el('viewimage').naturalWidth===900 && !el('viewimage').hidden,'Navigation PNG failed to display');
+        assert(el('preview').naturalWidth>500 && !el('preview').hidden,'Print PNG failed to display');
+        assert(el('viewimage').src.startsWith(location.origin+'/viewport?'),'Map did not recover from blocked blob images');
+        assert(el('preview').src.startsWith(location.origin+'/preview?'),'Print preview did not recover from blocked blob images');
+        el('preview').scrollIntoView();
+        const originalFetch=window.fetch;
+        window.fetch=(path,...args)=>String(path).startsWith('/sheet?')
+            ?Promise.resolve(new Response('Blocked',{status:403,statusText:'Blocked'}))
+            :originalFetch(path,...args);
+        el('settings').requestSubmit();
+        for(let i=0;i<60&&!el('status').textContent.includes('HTTP 403');i++)
+            await new Promise(resolve=>setTimeout(resolve,50));
+        assert(el('status').textContent.includes('Print settings (HTTP 403)'), 'Blocked response lacks action and status');
+        assert(el('viewimage').naturalWidth===900,'Previous map disappeared after a failed refresh');
+        window.fetch=originalFetch;
+        let download;
+        HTMLAnchorElement.prototype.click=function() {
+            if(this.download==='map.pdf')download=this.href;
+        };
+        el('download').click();
+        await ready();
+        assert(download?.startsWith(location.origin+'/pdf?'),'PDF link is not same-origin');
+        const pdfResponse=await fetch(download);
+        assert(pdfResponse.ok && (await pdfResponse.blob()).type==='application/pdf','PDF response failed');
+        return 'PASS mobile preview with POST and blob images blocked, visible maps, useful HTTP 403, PDF download';
+    }
     assert(el('base').value==='osm','OSM is the active base');
     assert(el('preview').naturalWidth>0,'Missing preview');
     if (${process.argv.includes('--geoportal')}) {
@@ -105,7 +171,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     const requests=[];
     const originalFetch=window.fetch;
     window.fetch=(path,...args)=>{
-        requests.push(path);
+        requests.push(new URL(path,location.href).pathname);
         return originalFetch(path,...args);
     };
     const previousLon=Number(el('lon').value);
@@ -156,8 +222,14 @@ if(check.exceptionDetails || errors.length) {
 } else {
     console.log(check.result.value);
     const screenshot=await command('Page.captureScreenshot',{format:'png'});
-    const screenshotPath=process.argv.includes('--geoportal')?'validation/geoportal/browser.png':
+    const screenshotPath=restricted?'validation/browser-restricted.png':process.argv.includes('--geoportal')?'validation/geoportal/browser.png':
         process.argv.includes('--grpk')?'validation/browser-grpk.png':'validation/browser.png';
     (await import('node:fs')).writeFileSync(screenshotPath,Buffer.from(screenshot.data,'base64'));
     ws.close();
+}
+
+if (proxy) {
+    const paths = requestsThroughProxy.filter(request=>request.method==='GET').map(request=>request.path);
+    if (!paths.includes('/viewport') || !paths.includes('/preview') || !paths.includes('/pdf')) process.exitCode=1;
+    proxy.close();
 }
