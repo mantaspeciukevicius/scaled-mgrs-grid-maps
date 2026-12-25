@@ -11,6 +11,7 @@ from render import geometry,mosaic,pdf,SERVICES,AERIAL_BASES,REMOTE_CREDITS,Remo
 from compose_map import compose
 from mgrs_lt import encode,decode
 from plus_codes import decode_plus_code
+from place_search import load_places, search_places
 app=FastAPI(title='Map Print Studio',version='0.17.0')
 lock=threading.BoundedSemaphore(1)
 logger=logging.getLogger('uvicorn.error')
@@ -71,6 +72,15 @@ def geom(s,dpi=300):
     except ValueError as e:raise HTTPException(422,str(e)) from e
 @app.get('/health')
 def health():return {'status':'ok','version':'0.17.0','remote_enabled':os.getenv('ALLOW_REMOTE')=='1','local_configured':bool(config().get('sources'))}
+@app.get('/coordinates/places')
+def places(q:str=Query(min_length=2,max_length=120),lat:float=54.6872,lon:float=25.2797):
+    spec=next((item for item in config().get('vector_groups',{}).get('names',[])
+               if item.get('layer')=='gis_osm_places_free'),None)
+    if not spec:
+        raise HTTPException(503,'Local town search data is unavailable')
+    path=Path(spec['path'])
+    return {'matches':search_places(load_places(str(path),spec['layer'],path.stat().st_mtime_ns),q,lat,lon)}
+
 @app.post('/coordinates/encode')
 def enc(s:Coordinate):return {'mgrs':encode(s.lat,s.lon,s.precision)}
 @app.post('/coordinates/decode')
@@ -138,7 +148,7 @@ def image(s,g):
     im=compose(g,sources,dem,s.interval,base) if sources or dem else base
     attr='; '.join(x for x in [REMOTE_CREDITS.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
     return im,attr
-def render_request(s,preview,request_id,include_margin=False):
+def render_request(s,preview,request_id,include_margin=False,full_image=False):
     if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
         g=geom(s,96 if preview else 300)
@@ -161,9 +171,9 @@ def render_request(s,preview,request_id,include_margin=False):
             source=s.base or s.mode
             year=config().get('source_years',{}).get(source)
             pdf(p,g,s.scale,s.lat,s.lon,source,im,attr,grid=s.grid,source_year=year)
-            if preview:
+            if preview or full_image:
                 import fitz
-                with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=96).tobytes('png')
+                with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=300 if full_image else 96).tobytes('png')
                 response=Response(data,media_type='image/png',headers={'Cache-Control':'no-store'})
                 if margin_image is not None:
                     buffer=io.BytesIO()
@@ -315,7 +325,7 @@ executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-render')
 CHUNK_SIZE=96*1024
 JOB_TTL=180
 PDF_JOB_TTL=900
-RenderKind=Literal['viewport','preview','pdf']
+RenderKind=Literal['viewport','preview','pdf','png']
 
 
 def render_job(job_id,kind,settings,request):
@@ -325,8 +335,8 @@ def render_job(job_id,kind,settings,request):
         if kind=='viewport':
             response=viewport(settings,request)
         else:
-            response=render_request(settings,kind=='preview',request.state.request_id,include_margin=kind=='preview')
-        result={'body':response.body,'media_type':response.media_type,'status':200}
+            response=render_request(settings,kind=='preview',request.state.request_id,include_margin=kind=='preview',full_image=kind=='png')
+        result={'body':response.body,'media_type':response.media_type,'status':200,'full_image':kind=='png'}
         if kind=='preview':
             result['sheet']=sheet(settings)
             result['print_margin']=getattr(response,'print_margin',None)
@@ -366,7 +376,7 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
             if 'finished' in jobs[key]:
                 retained-=retained_bytes(jobs[key])
                 del jobs[key]
-        jobs[job_id]={'ttl':PDF_JOB_TTL if kind=='pdf' else JOB_TTL}
+        jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png') else JOB_TTL}
         executor.submit(render_job,job_id,kind,parsed,request)
     return JSONResponse({'job':job_id},status_code=202,headers={'Cache-Control':'no-store'})
 
@@ -454,22 +464,28 @@ def compact_print_view(job_id:str,attempt:str,request:Request):
     )
 
 @app.get('/print-file/{job_id}/map.pdf',include_in_schema=False)
-def print_file(job_id:str):
+@app.get('/print-file/{job_id}/map.png',include_in_schema=False)
+def print_file(job_id:str,request:Request):
+    is_png=request.url.path.endswith('.png')
+    media_type='image/png' if is_png else 'application/pdf'
+    label='PNG' if is_png else 'PDF'
     with jobs_lock:
         job=jobs.get(job_id)
         if job and 'finished' not in job:
             return HTMLResponse(
                 '<!doctype html><meta name="viewport" content="width=device-width">'
-                '<meta http-equiv="refresh" content="3"><title>Preparing PDF</title>'
-                '<p>LarkBox is preparing your PDF. This page will retry in three seconds.</p>',
+                f'<meta http-equiv="refresh" content="3"><title>Preparing {label}</title>'
+                f'<p>LarkBox is preparing your {label}. This page will retry in three seconds.</p>',
                 headers={'Cache-Control':'no-store'},
             )
         if job and job.get('status',200)!=200:
             raise HTTPException(job['status'],job['detail'])
-        if not job or job.get('media_type')!='application/pdf' or time.monotonic()-job['finished']>job['ttl']:
-            raise HTTPException(404,'PDF expired or not found. Generate it again to get a new link.')
+        if not job or job.get('media_type')!=media_type or (is_png and (job.get('sheet') or not job.get('full_image'))) or time.monotonic()-job['finished']>job['ttl']:
+            raise HTTPException(404,f'{label} expired or not found. Generate it again to get a new link.')
         body=job['body']
     logger.info('direct PDF served id=%s bytes=%s',job_id,len(body))
-    return Response(body,media_type='application/pdf',headers={
+    if is_png:
+        return Response(body,media_type=media_type,headers={'Cache-Control':'no-store'})
+    return Response(body,media_type=media_type,headers={
         'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store',
     })
