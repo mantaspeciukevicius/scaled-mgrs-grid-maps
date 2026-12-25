@@ -101,3 +101,8 @@
 
 - Group location, required map choices, and print preview and download into three numbered sections.
 - Show the current print centre in the first section and apply a dark theme to the controls and page.
+
+## 2026-12-25 — Print file readiness
+
+- Prepare the PDF and full-size PNG from one map render. Show each preparation stage on the map page and reveal the file links only after both are ready.
+- Clear previously prepared links when the print centre or settings change.

@@ -15,8 +15,9 @@ Cloudflare may ask you to complete a browser check.
 2. **Choose the map.** Select both a map source and a compatible print style.
    Custom overlays and saved configurations are available in this step.
 3. **Preview and download.** Choose paper, orientation, and scale. The browser
-   defaults to 1:50,000. Drag the preview to fine-tune the centre, then download
-   the PDF or open the full-size PNG. Print the PDF at actual size (100%) and
+   defaults to 1:50,000. Drag the preview to fine-tune the centre, then select
+   **Prepare PNG and PDF**. The download links appear after both files are ready.
+   Print the PDF at actual size (100%) and
    measure the calibration ruler. A kilometre measures 20 mm at 1:50,000 or
    40 mm at 1:25,000.
 

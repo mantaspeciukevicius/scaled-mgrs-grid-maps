@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Map Print Studio</title>
-  <link rel="stylesheet" href="/static/style.css?v=dark-steps-v20">
-  <script defer src="/static/app.js?v=dark-steps-v20"></script>
+  <link rel="stylesheet" href="/static/style.css?v=ready-files-v21">
+  <script defer src="/static/app.js?v=ready-files-v21"></script>
 </head>
 <body>
   <header class="site-header"><h1>Map Print Studio</h1><span id="health">Connecting…</span></header>
@@ -30,7 +30,7 @@
       </section>
       <section class="step" aria-labelledby="print-heading">
         <h2 id="print-heading"><span class="step-number">3</span> Preview and download</h2>
-        <p class="step-intro">Set the paper and scale, drag the preview to fine-tune the area, then download your PDF.</p>
+        <p class="step-intro">Set the paper and scale, drag the preview to fine-tune the area, then prepare your files for download.</p>
         <div class="print-layout">
           <div class="print-settings">
             <div class="field-grid"><label>Paper<select id="paper"><option>A4</option><option>A3</option></select></label><label>Orientation<select id="orientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label><label>Scale<select id="scale"><option value="25000">1:25,000</option><option value="50000" selected>1:50,000</option></select></label><label class="check"><input type="checkbox" id="contours"> Elevation contours</label><label class="check"><input type="checkbox" id="grid" checked> 1 km MGRS grid</label><label>Contour interval<select id="interval"><option>5</option><option selected>10</option><option>20</option></select></label></div>
@@ -41,9 +41,14 @@
             <p id="previewprompt" class="hint">Choose a source and style above to see your print preview here.</p>
             <div id="printpanel" hidden><div class="toolbar"><strong>Print preview</strong><span id="summary"></span></div><div class="preview-links"><a id="directpreview" target="_blank" rel="noopener" hidden>Open preview image</a><a id="fullimage" target="_blank" rel="noopener" hidden>Open full-size PNG</a></div><div id="stage"><div id="printsurface"><canvas id="preview" role="img" aria-label="Printable map preview" hidden></canvas><canvas id="previewdrag" aria-hidden="true" hidden></canvas></div></div><p>Print PDFs at actual size (100%).</p><p id="coords"></p></div>
             <div class="download-actions">
-              <button type="button" id="download">Download PDF</button>
+              <button type="button" id="preparefiles">Prepare PNG and PDF</button>
+              <div id="exportprogress" role="status" hidden>
+                <progress aria-label="Preparing print files"></progress>
+                <span id="exportstage"></span>
+                <button type="button" id="stopexport" class="cancel-operation">Stop waiting</button>
+              </div>
+              <a id="download" download="map.pdf" hidden>Download PDF</a>
               <a id="directpdf" target="_blank" rel="noopener" hidden>Open PDF download link</a>
-              <a id="savepdf" download="map.pdf" hidden>Save last generated PDF</a>
             </div>
           </div>
         </div>
