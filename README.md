@@ -17,6 +17,12 @@ A self-hosted web app for finding locations in Lithuania and printing maps at
    calibration ruler. Each kilometre measures 20 mm at 1:50,000 or 40 mm
    at 1:25,000.
 
+Geographic PDFs include a **north reference** at the sheet centre. GN is grid
+north, TN is true north, and MN is magnetic north. The date beside WMM2025 is
+the magnetic-model calculation date. **Map year** in the footer identifies
+a known source edition or extract year. Optional local `source_years` entries
+supply known years by source ID. Sources without a verified year omit the field.
+
 ## Map sources
 
 - **OpenStreetMap** uses an indexed local Geofabrik GeoPackage.

@@ -143,7 +143,10 @@ def render_request(s,preview,request_id):
     try:
         g=geom(s,96 if preview else 300); im,attr=image(s,g)
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d)/'map.pdf';pdf(p,g,s.scale,s.lat,s.lon,s.base or s.mode,im,attr,grid=s.grid)
+            p=Path(d)/'map.pdf'
+            source=s.base or s.mode
+            year=config().get('source_years',{}).get(source)
+            pdf(p,g,s.scale,s.lat,s.lon,source,im,attr,grid=s.grid,source_year=year)
             if preview:
                 import fitz
                 with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=96).tobytes('png')

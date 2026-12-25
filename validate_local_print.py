@@ -27,13 +27,13 @@ def verify(document, paper, landscape, scale, credit='OpenStreetMap'):
         item[1:] for drawing in page.get_drawings()
         for item in drawing['items'] if item[0] == 'l'
     ]
-    vertical = sorted(a.x * mm for a, b in lines if abs(a.x - b.x) < .01)
+    vertical = sorted(a.x * mm for a, b in lines if abs(a.x - b.x) < .01 and abs(abs(a.y-b.y)*mm-(sheet[1]-30))<.02)
     assert len(vertical) >= 2
     grid_mm = 1_000_000 / scale
     assert all(abs(b - a - grid_mm) < .02 for a, b in zip(vertical, vertical[1:]))
     horizontal = sorted(
         a.y * mm for a, b in lines
-        if abs(a.y - b.y) < .01 and abs(a.y * mm - (sheet[1] - 4)) > .02
+        if abs(a.y - b.y) < .01 and abs(abs(a.x-b.x)*mm-(sheet[0]-20))<.02
     )
     assert len(horizontal) >= 2
     assert all(abs(b - a - grid_mm) < .02 for a, b in zip(horizontal, horizontal[1:]))

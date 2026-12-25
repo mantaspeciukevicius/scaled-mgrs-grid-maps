@@ -8,6 +8,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.lib.colors import Color, black, white
 from mgrs_lt import encode, zone_for_lon
+from north_reference import draw_north_reference
 BASE='https://www.geoportal.lt/arcgis/rest/services/NZT/'
 SERVICES={'aerial2':'ORT2LT','aerial':'ORT10LT_2024_2026','topo':'TOP50LKS','detail':'GRPK'}
 AERIAL_BASES={'aerial','aerial2','hybrid'}
@@ -61,7 +62,7 @@ def mosaic(g,service,loader=fetch):
     if service=='aerial2' and all(low==high for low,high in out.getextrema()):
         raise RemoteCoverageError('ORT2LT returned a blank map for this area. Try ORT10LT.')
     return out
-def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True):
+def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,source_year=None):
     pw,ph,w,h,sr,b,W,H=g; x0,y0,x1,y1=b
     c=canvas.Canvas(str(path),pagesize=(pw*mm,ph*mm)); X=lambda e:(10+(e-x0)*1000/scale)*mm; Y=lambda n:(20+(n-y0)*1000/scale)*mm
     if image:c.drawImage(ImageReader(image),10*mm,20*mm,w*mm,h*mm)
@@ -77,9 +78,12 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True):
             c.line(X(e),Y(y0),X(e),Y(y1));c.drawCentredString(X(e),Y(y1)+3,str(e//1000))
         for n in range(math.ceil(y0/1000)*1000,math.floor(y1/1000)*1000+1,1000):
             c.line(X(x0),Y(n),X(x1),Y(n));c.drawRightString(X(x0)-3,Y(n)-2,str(n//1000))
+    if image:draw_north_reference(c,(pw-10)*mm,(ph-10)*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
-    c.drawString(10*mm,16*mm,f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {encode(lat,lon)} | Grid north up')
+    year=source_year or ('2024–2026' if service in ('aerial','hybrid') else None)
+    edition=f' | Map year: {year}' if image and year else ''
+    c.drawString(10*mm,16*mm,f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {encode(lat,lon)} | Grid north up{edition}')
     credit=(attribution or REMOTE_CREDITS.get(service,'Map imagery')) if image else 'No geographic imagery.'
     c.setFont('Helvetica',7)
     for i,line in enumerate(simpleSplit('Print actual size (100%). '+credit,'Helvetica',7,w*mm)):
