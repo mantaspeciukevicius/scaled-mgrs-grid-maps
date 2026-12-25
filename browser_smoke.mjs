@@ -249,6 +249,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
     }
     assert(el('base').value==='osm','OSM is the active base');
+    el('style').value='street';
     el('settings').requestSubmit();
     await ready();
     assert(!el('preview').hidden && pixels(el('preview'))>30,'Missing print preview');
