@@ -4,7 +4,7 @@ const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:
 const routeLabels={
     '/health':'Service status','/sources':'Map sources','/sheet':'Print settings',
     '/preview':'Print preview','/viewport':'Navigation map','/pdf':'PDF download',
-    '/move':'Move map','/coordinates/decode':'MGRS search',
+    '/move':'Move map','/coordinates/decode':'MGRS search','/coordinates/plus-code':'Plus Code search',
 };
 const sourceLabels={
     blank:'Blank', aerial:'ORT10LT', aerial2:'ORT2LT', topo:'TOP50LKS',
@@ -26,7 +26,7 @@ function diagnostic(path,type,response,detail,source,job) {
 async function request(path,data,expected='application/json',operation=path,source,query,job) {
     let response;
     try {
-        response=await fetch(requestUrl(path,data)+(query||''),{cache:'no-store'});
+        response=await fetch(requestUrl(path,data)+(query||''),{cache:'no-store',signal:AbortSignal.timeout(20000)});
     } catch {
         throw diagnostic(operation,'network',null,'Could not reach the service through this preview.',source,job);
     }
@@ -48,21 +48,22 @@ function decodeBytes(encoded) {
     return Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
 }
 
-async function renderMap(kind,settings) {
+async function renderMap(kind,settings,timeout=240000) {
     const operation=`/${kind}`;
     const source=sourceLabels[settings.base||settings.mode];
     const start=await request(`/map-render/start/${kind}`,settings,'application/json',operation,source);
     const {job}=await start.json();
     const path=`/map-render/result/${job}`;
-    const get=async query=>(await request(path,undefined,'application/json',operation,source,query,job)).json();
-    const deadline=Date.now()+240000;
+    const get=async (suffix='',query)=>(await request(path+suffix,undefined,'application/json',operation,source,query,job)).json();
+    const deadline=Date.now()+timeout;
+    let poll=0;
     while(Date.now()<deadline){
-        const result=await get();
+        const result=await get(`/poll/${++poll}`);
         if(result.state==='ready'){
             const data=[];
             for(let offset=0;offset<result.parts;offset+=4){
                 const batch=await Promise.all(Array.from(
-                    {length:Math.min(4,result.parts-offset)},(_,index)=>get(`?part=${offset+index}`)
+                    {length:Math.min(4,result.parts-offset)},(_,index)=>get('',`?part=${offset+index}`)
                 ));
                 data.push(...batch.map(part=>decodeBytes(part.data)));
             }
@@ -70,7 +71,7 @@ async function renderMap(kind,settings) {
         }
         await new Promise(resolve=>setTimeout(resolve,750));
     }
-    throw diagnostic(operation,'timeout',null,'The map did not finish in four minutes.',source,job);
+    throw diagnostic(operation,'timeout',null,`No completed result after ${timeout/1000} seconds.`,source,job);
 }
 
 async function paint(canvas,blob) {
@@ -107,6 +108,25 @@ async function preview(p=payload()) {
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
 $('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview();});
+async function locatePlusCode() {
+    const {lat,lon}=payload();
+    const result=await (await request('/coordinates/plus-code',{text:$('pluscode').value,lat,lon})).json();
+    await workspace({...payload(),lat:result.lat,lon:result.lon});
+    $('lat').value=result.lat;
+    $('lon').value=result.lon;
+    last=null;
+    $('preview').hidden=true;
+    $('coords').textContent='';
+    $('summary').textContent=`Plus Code ${result.code}. Select Update preview to render the print sheet.`;
+}
+
+$('searchplus').onclick=()=>task(locatePlusCode);
+$('pluscode').onkeydown=event=>{
+    if(event.key==='Enter'&&!event.isComposing){
+        event.preventDefault();
+        task(locatePlusCode);
+    }
+};
 $('download').onclick=()=>task(async()=>{
     if(!$('settings').reportValidity())return;
     const {blob}=await renderMap('pdf',payload());
@@ -287,7 +307,7 @@ async function checkSources() {
         if(!base.available)continue;
         row.textContent=`${label}: Checking…`;
         try {
-            const {blob,job}=await renderMap('viewport',{...p,base:base.id,overlays:{},width:320,zoom:1.5});
+            const {blob,job}=await renderMap('viewport',{...p,base:base.id,overlays:{},width:320,zoom:1.5},45000);
             const image=await createImageBitmap(blob);
             image.close();
             row.textContent=`${label}: Rendered [map job ${job}]`;

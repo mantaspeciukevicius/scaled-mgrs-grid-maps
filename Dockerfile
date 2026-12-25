@@ -4,7 +4,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install --only-binary=:all: -r requirements.txt && groupadd -g 10001 maps && useradd -u 10001 -g maps -M maps
+RUN pip install --only-binary=:all: --no-binary=openlocationcode -r requirements.txt && groupadd -g 10001 maps && useradd -u 10001 -g maps -M maps
 COPY *.py ./
 COPY static ./static
 USER 10001:10001

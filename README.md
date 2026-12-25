@@ -157,3 +157,12 @@ The app renders PNGs to a canvas so the preview does not need to navigate
 directly to a binary image URL. Recent jobs are held temporarily in memory.
 Existing POST and GET API routes continue to return PNG or PDF responses.
 Filter Docker logs by the map job ID shown beside a failed source.
+
+### Google Maps Plus Codes
+
+Paste the full Plus Code or the copied address into **Google Maps Plus Code**,
+then select **Locate Plus Code**. Short codes with a settlement name use the
+local OpenStreetMap settlement layer. A short code by itself uses the current
+map centre as its reference. If the settlement cannot be resolved uniquely,
+paste the full code. Conversion runs locally using
+[Open Location Code](https://github.com/google/open-location-code).

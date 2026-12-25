@@ -39,3 +39,8 @@
 - Embed a locally rendered OpenStreetMap viewport in the LarkBox home page. The saved frame can be displayed as soon as the browser executes the page script.
 - Deliver interactive renders through asynchronous JSON jobs with bounded chunks. Canvas rendering handles restrictive previews, and errors identify the selected source and map job.
 - Add a collapsed Map source checks section. It requests a small render of each enabled base at the current print centre and reports real coverage errors.
+
+## 2026-12-25 — Plus Code search and preview polling
+
+- Added local Google Maps Plus Code search. It accepts full codes and short codes with a copied settlement label or with the current centre as the reference.
+- Added a unique URL for each render status check so preview intermediaries cannot reuse a pending response by path. Source diagnostics wait up to 45 seconds per map and completed results are traceable in the server logs.
