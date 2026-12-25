@@ -75,16 +75,18 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
             c.setStrokeColor(Color(1,.93,.55))
             c.setLineWidth(.7)
         for e in range(math.ceil(x0/1000)*1000,math.floor(x1/1000)*1000+1,1000):
-            c.line(X(e),Y(y0),X(e),Y(y1));c.drawCentredString(X(e),Y(y1)+3,str(e//1000))
+            c.line(X(e),Y(y0),X(e),Y(y1));c.drawCentredString(X(e),Y(y1)+3,f"{e//1000%100:02d}")
         for n in range(math.ceil(y0/1000)*1000,math.floor(y1/1000)*1000+1,1000):
-            c.line(X(x0),Y(n),X(x1),Y(n));c.drawRightString(X(x0)-3,Y(n)-2,str(n//1000))
+            c.line(X(x0),Y(n),X(x1),Y(n));c.drawRightString(X(x0)-3,Y(n)-2,f"{n//1000%100:02d}")
     if image:draw_north_reference(c,(pw-10)*mm,7*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
     year=source_year or ('2024–2026' if service in ('aerial','hybrid') else None)
     edition=f' | Map year: {year}' if image and year else ''
     footer_width=(w-77 if image else w)*mm
-    details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {encode(lat,lon)} | Grid north up{edition}'
+    centre=encode(lat,lon,precision=4)
+    centre_mgrs=f'{centre[:3]} {centre[3:5]} {centre[5:9]} {centre[9:]}'
+    details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {centre_mgrs} | Grid north up{edition}'
     lines=simpleSplit(details,'Helvetica',8,footer_width)
     for i,line in enumerate(lines):
         c.drawString(10*mm,(17.5-i*3)*mm,line)

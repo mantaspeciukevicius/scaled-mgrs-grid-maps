@@ -108,3 +108,5 @@
 - Clear previously prepared links when the print centre or settings change.
 
 - Add a collapsible source list to the app footer and GitHub README.
+
+- Show two-digit MGRS labels on the printed kilometre grid and a spaced 10 m centre MGRS reference in the footer.
