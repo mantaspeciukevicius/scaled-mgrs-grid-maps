@@ -200,27 +200,30 @@ async function task(fn) {
     }
 }
 async function preview(p=payload()) {
+    if(!$('style').value)throw Error('Choose a print style first.');
     const s=await (await request('/sheet',p)).json();
-    if(viewLast?.zoom!==viewZoom || JSON.stringify(viewLast.p)!==JSON.stringify(p)){
-        await workspace(p);
-    }
+    $('printpanel').hidden=false;
     await paintMap($('preview'),'preview',p);
     last=p;
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
     $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
-$('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await preview();});
+$('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();$('preview').hidden=true;last=null;$('summary').textContent='Location changed. Update preview for this area.';});
 async function locatePlusCode() {
     const {lat,lon}=payload();
-    const result=await (await request('/coordinates/plus-code',{text:$('pluscode').value,lat,lon})).json();
+    const text=$('pluscode').value.trim();
+    const pair=text.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+    const result=pair?{lat:Number(pair[1]),lon:Number(pair[2])}
+        :text.includes('+')?await (await request('/coordinates/plus-code',{text,lat,lon})).json()
+        :await (await request('/coordinates/decode',{mgrs:text})).json();
     await workspace({...payload(),lat:result.lat,lon:result.lon});
     $('lat').value=result.lat;
     $('lon').value=result.lon;
     last=null;
     $('preview').hidden=true;
     $('coords').textContent='';
-    $('summary').textContent=`Plus Code ${result.code}. Select Update preview to render the print sheet.`;
+    $('summary').textContent=`${result.code?'Plus Code '+result.code:'Location found'}. Select a print style or update the preview.`;
 }
 
 $('searchplus').onclick=()=>task(locatePlusCode);
@@ -231,6 +234,7 @@ $('pluscode').onkeydown=event=>{
     }
 };
 $('download').onclick=()=>task(async()=>{
+    if(!$('style').value)throw Error('Choose a print style first.');
     if(!$('settings').reportValidity())return;
     const {blob}=await renderMap('pdf',payload());
     const source=URL.createObjectURL(blob);
@@ -252,7 +256,7 @@ function saved(){try{return JSON.parse(localStorage.getItem(presetKey)||'{}');}c
 function refreshPresets(){ $('preset').replaceChildren(new Option('Select saved configuration',''));for(const n of Object.keys(saved()))$('preset').add(new Option(n,n));}
 $('savepreset').onclick=()=>{const n=prompt('Configuration name');if(!n||!n.trim())return;const all=saved();Object.defineProperty(all,n.trim(),{value:payload(),enumerable:true,configurable:true,writable:true});localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();$('preset').value=n.trim();};
 $('deletepreset').onclick=()=>{const all=saved();delete all[$('preset').value];localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();};
-$('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(const k of ['lat','lon','paper','scale','mode','interval'])$(k).value=p[k];$('orientation').value=p.landscape?'landscape':'portrait';$('contours').checked=p.contours;$('grid').checked=p.grid!==false;$('base').value=p.base||'legacy';for(const e of document.querySelectorAll('#overlays input[type=checkbox]')){e.checked=!e.disabled&&Object.hasOwn(p.overlays||{},e.value);if(e.checked)$(e.value+'-opacity').value=p.overlays[e.value]*100;}if(!$('base').value||$('base').selectedOptions[0]?.disabled){$('status').textContent='Saved base unavailable';return;}task(()=>preview());};
+$('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(const k of ['lat','lon','paper','scale','mode','interval'])$(k).value=p[k];$('orientation').value=p.landscape?'landscape':'portrait';$('contours').checked=p.contours;$('grid').checked=p.grid!==false;$('style').value='custom';$('base').value=p.base||'legacy';for(const e of document.querySelectorAll('#overlays input[type=checkbox]')){e.checked=!e.disabled&&Object.hasOwn(p.overlays||{},e.value);if(e.checked)$(e.value+'-opacity').value=p.overlays[e.value]*100;}if(!$('base').value||$('base').selectedOptions[0]?.disabled){$('status').textContent='Saved base unavailable';return;}task(()=>preview());};
 refreshPresets();
 const view=$('viewport');
 const viewImage=$('viewimage');
@@ -264,13 +268,19 @@ function setPrintRectangle(zoom) {
     $('printrect').style.height=pct+'%';
 }
 
+function navigationSettings(p) {
+    return {...p,base:baseCatalog.some(item=>item.id==='osm'&&item.available)?'osm':p.base,
+        overlays:{},contours:false};
+}
+
 async function workspace(p=payload()) {
+    p=navigationSettings(p);
     const zoom=viewZoom;
     const previous=$('viewstatus').textContent;
     $('viewstatus').textContent=`Loading ${sourceLabels[p.base||p.mode]}…`;
     try {
         const width=Math.max(360,Math.min(900,Math.round(view.clientWidth*1.25)));
-        await paintMap(viewImage,'viewport',{...p,zoom,width});
+        await paintMap(viewImage,'viewport',{...p,zoom,width,navigation:true});
     }catch(error){
         $('viewstatus').textContent=operationController?.signal.aborted?previous:error.message;
         throw error;
@@ -383,6 +393,7 @@ view.onkeydown=event=>{
 
 const styles = {
     street: {base:'osm', overlays:{}},
+    topographic: {base:'topo', overlays:{}},
     forest: {base:'osm', overlays:{contours:.85}},
     orienteering: {base:'blank', overlays:{forest:.7,water:1,tracks:1,roads:1,contours:.85,names:1}},
     aerial: {base:'aerial', overlays:{}},
@@ -461,7 +472,7 @@ Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
         });
     }
     return task(async()=>{
-        if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(payload())){
+        if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(navigationSettings(payload()))){
             await workspace();
         }
     });

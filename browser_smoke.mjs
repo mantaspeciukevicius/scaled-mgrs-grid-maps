@@ -130,6 +130,9 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         throw Error('UI did not become ready');
     };
     await ready();
+    assert(el('viewimage').getBoundingClientRect().top < el('settings').getBoundingClientRect().top,'Navigation map is below settings');
+    assert(el('printpanel').hidden && el('style').value==='','Print preview appeared before style selection');
+    assert(!el('overlays').closest('details').open,'Custom overlays should start collapsed');
     const pixels=(element)=>{
         const data=element.getContext('2d').getImageData(0,0,element.width,element.height).data;
         const colors=new Set();
@@ -170,7 +173,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         assert(Math.abs(Number(el('lat').value)-54.712454)<.00003,'Wrong Plus Code latitude');
         assert(Math.abs(Number(el('lon').value)-25.189188)<.00003,'Wrong Plus Code longitude');
         assert(el('summary').textContent.includes('Plus Code'),'Missing Plus Code confirmation');
-        el('settings').requestSubmit();
+        el('style').value='street';
+        el('style').dispatchEvent(new Event('change'));
         await ready();
         assert(!el('preview').hidden && pixels(el('preview'))>30,'Print preview has no geographic pixels');
         const originalFetch=window.fetch;

@@ -14,3 +14,8 @@
 
 .cancel-operation{width:auto}
 .cancel-operation[hidden]{display:none}
+body>section{padding:16px 24px}
+body>section #viewport{max-width:min(100%,85vh);margin:auto}
+@media(max-width:700px){body>section{padding:12px}body>section #viewport{max-height:none;max-width:100%}}
+#settings details{border:1px solid #ccd3ce;padding:10px;border-radius:5px}
+#settings summary{cursor:pointer;font-weight:600}
