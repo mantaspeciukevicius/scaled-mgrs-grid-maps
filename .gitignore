@@ -3,6 +3,7 @@
 __pycache__/
 .env
 /config.local.json
+/config.with-grpk.json
 /data/*
 !/data/.gitkeep
 /validation/
