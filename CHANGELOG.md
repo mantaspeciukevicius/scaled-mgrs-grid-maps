@@ -33,3 +33,9 @@
 - Added same-origin image and PDF delivery for browser previews that restrict blob URLs. The workspace renders before the print preview, and an up-to-date workspace image can be reused.
 - Added response request IDs and server logs with method, path, status and elapsed time. The Docker process omits query strings from its request logs. Browser errors identify the affected action and include the HTTP status and request ID when available.
 - Added a mobile-sized Chromium smoke mode using a local test proxy that returns “Blocked” for POST and a Content Security Policy that blocks blob images.
+
+## 2026-12-25 — Immediate map and source diagnostics
+
+- Embed a locally rendered OpenStreetMap viewport in the LarkBox home page. The saved frame can be displayed as soon as the browser executes the page script.
+- Deliver interactive renders through asynchronous JSON jobs with bounded chunks. Canvas rendering handles restrictive previews, and errors identify the selected source and map job.
+- Add a collapsed Map source checks section. It requests a small render of each enabled base at the current print centre and reports real coverage errors.

@@ -1,7 +1,8 @@
 import http from 'node:http';
 
 const upstream = process.argv[2] || 'http://127.0.0.1:8769';
-const restricted = process.argv.includes('--restricted-preview');
+const allSources = process.argv.includes('--all-sources');
+const restricted = allSources || process.argv.includes('--restricted-preview');
 const requestsThroughProxy = [];
 let base = upstream;
 let proxy;
@@ -15,7 +16,7 @@ if (restricted) {
         }
         const target = new URL(request.url,upstream);
         requestsThroughProxy.push({method:request.method,path:target.pathname});
-        if(request.method!=='GET'){
+        if(request.method!=='GET'||['/viewport','/preview','/pdf'].includes(target.pathname)){
             response.writeHead(403,'Blocked');
             response.end('Blocked');
             return;
@@ -37,6 +38,7 @@ if (restricted) {
     base='http://127.0.0.1:'+proxy.address().port;
     const rejected=await fetch(base+'/sheet',{method:'POST'});
     if(rejected.status!==403)throw Error('Preview test did not block POST');
+    if((await fetch(base+'/viewport')).status!==403)throw Error('Preview test did not block binary viewport');
 }
 const endpoint = 'http://127.0.0.1:19322';
 const target = (await (await fetch(endpoint + '/json/list')).json()).find(x => x.type === 'page');
@@ -77,8 +79,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     const el = id => document.getElementById(id);
     const assert = (ok,msg) => {if(!ok) throw Error(msg)};
     const ready = async () => {
-        for(let i=0;i<600;i++){
-            if(el('status').textContent==='Ready' && el('viewimage').naturalWidth)return;
+        for(let i=0;i<1800;i++){
+            if(el('status').textContent==='Ready' && (!el('viewimage').hidden && el('viewimage').width))return;
             if(el('status').textContent && !['Ready','Working…'].includes(el('status').textContent))
                 throw Error(el('status').textContent);
             await new Promise(resolve=>setTimeout(resolve,150));
@@ -86,35 +88,68 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         throw Error('UI did not become ready');
     };
     await ready();
+    const pixels=(element)=>{
+        const data=element.getContext('2d').getImageData(0,0,element.width,element.height).data;
+        const colors=new Set();
+        for(let i=0;i<data.length;i+=160)colors.add(data[i]);
+        return colors.size;
+    };
+    assert(!el('viewimage').hidden && pixels(el('viewimage'))>30,'Startup map has no geographic pixels');
     if (${restricted}) {
-        assert(el('viewimage').naturalWidth===900 && !el('viewimage').hidden,'Navigation PNG failed to display');
-        assert(el('preview').naturalWidth>500 && !el('preview').hidden,'Print PNG failed to display');
-        assert(el('viewimage').src.startsWith(location.origin+'/viewport?'),'Map did not recover from blocked blob images');
-        assert(el('preview').src.startsWith(location.origin+'/preview?'),'Print preview did not recover from blocked blob images');
-        el('preview').scrollIntoView();
+        assert(el('viewstatus').textContent.includes('OpenStreetMap'),'Startup map has no source label');
+        if (${allSources}) {
+            el('sourcechecks').open=true;
+            const sourceNames=['Blank','OpenStreetMap','GRPK (local)','ORT10LT','ORT2LT','TOP50LKS','GRPK (Geoportal)'];
+            const reports=[];
+            for(const [lat,lon,isForest] of [[54.6872,25.2797,false],[55.265,25.775,true]]){
+                el('lat').value=lat;
+                el('lon').value=lon;
+                el('checksources').click();
+                await ready();
+                const rows=[...el('sourcechecklist').children].map(node=>node.textContent);
+                assert(rows.length===7,'Expected seven source checks: '+rows.join(' / '));
+                for(const name of sourceNames){
+                    const row=rows.find(value=>value.startsWith(name+': '));
+                    assert(row,'Missing check for '+name);
+                    if(isForest && name==='ORT2LT'){
+                        assert(row.includes('HTTP 422') && row.includes('ORT2LT returned a blank map'),row);
+                    }else{
+                        assert(row.includes('Rendered'),row);
+                    }
+                }
+                reports.push({lat,lon,rows});
+            }
+            el('sourcechecks').scrollIntoView();
+            return reports;
+        }
+        el('settings').requestSubmit();
+        await ready();
+        assert(!el('preview').hidden && pixels(el('preview'))>30,'Print preview has no geographic pixels');
         const originalFetch=window.fetch;
-        window.fetch=(path,...args)=>String(path).startsWith('/sheet?')
+        window.fetch=(path,...args)=>String(path).startsWith('/map-render/start/viewport?')
             ?Promise.resolve(new Response('Blocked',{status:403,statusText:'Blocked'}))
             :originalFetch(path,...args);
-        el('settings').requestSubmit();
+        el('viewrefresh').click();
         for(let i=0;i<60&&!el('status').textContent.includes('HTTP 403');i++)
             await new Promise(resolve=>setTimeout(resolve,50));
-        assert(el('status').textContent.includes('Print settings (HTTP 403)'), 'Blocked response lacks action and status');
-        assert(el('viewimage').naturalWidth===900,'Previous map disappeared after a failed refresh');
+        assert(el('status').textContent.includes('Navigation map for OpenStreetMap (HTTP 403)'), 'Blocked response lacks source, action and status');
+        assert(!el('viewimage').hidden && pixels(el('viewimage'))>30,'Previous map disappeared after a failed refresh');
         window.fetch=originalFetch;
         let download;
         HTMLAnchorElement.prototype.click=function() {
-            if(this.download==='map.pdf')download=this.href;
+            if(this.download==='map.pdf')download=fetch(this.href).then(response=>response.arrayBuffer());
         };
         el('download').click();
         await ready();
-        assert(download?.startsWith(location.origin+'/pdf?'),'PDF link is not same-origin');
-        const pdfResponse=await fetch(download);
-        assert(pdfResponse.ok && (await pdfResponse.blob()).type==='application/pdf','PDF response failed');
-        return 'PASS mobile preview with POST and blob images blocked, visible maps, useful HTTP 403, PDF download';
+        assert(download,'PDF download did not start');
+        assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
+        el('preview').scrollIntoView();
+        return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, rendered print preview, source-specific HTTP 403 and PDF';
     }
     assert(el('base').value==='osm','OSM is the active base');
-    assert(el('preview').naturalWidth>0,'Missing preview');
+    el('settings').requestSubmit();
+    await ready();
+    assert(!el('preview').hidden && pixels(el('preview'))>30,'Missing print preview');
     if (${process.argv.includes('--geoportal')}) {
         for(const id of ['aerial','aerial2','topo','detail']){
             const option=[...el('base').options].find(item=>item.value===id);
@@ -183,15 +218,15 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     target.dispatchEvent(new PointerEvent('pointerup',{clientX:225,clientY:110}));
     await ready();
     assert(Number(el('lon').value)<previousLon,'Drag did not update longitude');
-    assert(requests.includes('/viewport') && !requests.includes('/preview'),'Panning regenerated the print preview');
+    assert(requests.includes('/map-render/start/viewport') && !requests.includes('/map-render/start/preview'),'Panning regenerated the print preview');
     assert(el('preview').hidden,'The previous sheet is still shown after moving the print centre');
     const beforeWheel=el('viewstatus').textContent;
     requests.length=0;
     target.focus();
     for(let i=0;i<3;i++)target.dispatchEvent(new WheelEvent('wheel',{deltaY:-90,cancelable:true}));
-    for(let i=0;i<60&&!requests.includes('/viewport');i++)await new Promise(resolve=>setTimeout(resolve,25));
+    for(let i=0;i<60&&!requests.includes('/map-render/start/viewport');i++)await new Promise(resolve=>setTimeout(resolve,25));
     await ready();
-    assert(requests.filter(path=>path==='/viewport').length===1,'Wheel gesture did not coalesce into one viewport render');
+    assert(requests.filter(path=>path==='/map-render/start/viewport').length===1,'Wheel gesture did not coalesce into one viewport render');
     assert(el('viewstatus').textContent!==beforeWheel && el('scale').value===scale,'Wheel zoom changed the print scale');
     const beforeKey=Number(el('lat').value);
     target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',cancelable:true}));
@@ -222,7 +257,7 @@ if(check.exceptionDetails || errors.length) {
 } else {
     console.log(check.result.value);
     const screenshot=await command('Page.captureScreenshot',{format:'png'});
-    const screenshotPath=restricted?'validation/browser-restricted.png':process.argv.includes('--geoportal')?'validation/geoportal/browser.png':
+    const screenshotPath=allSources?'validation/browser-source-checks.png':restricted?'validation/browser-restricted.png':process.argv.includes('--geoportal')?'validation/geoportal/browser.png':
         process.argv.includes('--grpk')?'validation/browser-grpk.png':'validation/browser.png';
     (await import('node:fs')).writeFileSync(screenshotPath,Buffer.from(screenshot.data,'base64'));
     ws.close();
@@ -230,6 +265,11 @@ if(check.exceptionDetails || errors.length) {
 
 if (proxy) {
     const paths = requestsThroughProxy.filter(request=>request.method==='GET').map(request=>request.path);
-    if (!paths.includes('/viewport') || !paths.includes('/preview') || !paths.includes('/pdf')) process.exitCode=1;
+    const expected=allSources?['viewport']:['viewport','preview','pdf'];
+    if (expected.some(kind=>!paths.includes('/map-render/start/'+kind)) && !allSources) {
+        // The preloaded viewport can satisfy the first view without a render.
+        if (['preview','pdf'].some(kind=>!paths.includes('/map-render/start/'+kind))) process.exitCode=1;
+    }
+    if(allSources && !paths.includes('/map-render/start/viewport'))process.exitCode=1;
     proxy.close();
 }

@@ -136,3 +136,24 @@ access log. The app log omits query strings.
 With headless Chromium listening on local CDP port 19322, run
 `node browser_smoke.mjs http://127.0.0.1:8769 --restricted-preview` to exercise a
 mobile-sized page through a local proxy that blocks POST and blob images.
+
+### Startup map and source checks
+
+To preload the default OpenStreetMap view on LarkBox, generate the JPEG from
+the local OSM dataset and configure its container path.
+
+```bash
+python prepare_startup_map.py /srv/storage/map-data/pilot/startup-osm.jpg
+# In the local .env
+MAP_STARTUP_IMAGE=/data/pilot/startup-osm.jpg
+```
+
+The start page embeds this local frame. Select **Update preview** to render
+the printable sheet. Open **Map source checks** at the bottom of the page and
+select **Check all maps** to test coverage at the current centre.
+
+The browser starts render jobs and reads the results as small JSON chunks.
+The app renders PNGs to a canvas so the preview does not need to navigate
+directly to a binary image URL. Recent jobs are held temporarily in memory.
+Existing POST and GET API routes continue to return PNG or PDF responses.
+Filter Docker logs by the map job ID shown beside a failed source.

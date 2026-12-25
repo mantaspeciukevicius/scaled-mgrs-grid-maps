@@ -1,4 +1,4 @@
-import unittest,os
+import base64,os,time,unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from api import app
@@ -35,5 +35,19 @@ class API(unittest.TestCase):
    response=self.c.get('/preview',params={'settings':settings})
    self.assertEqual(response.status_code,422)
    self.assertIn('x-request-id',response.headers)
+ def test_render_job_returns_png_parts_as_json(self):
+  start=self.c.get('/map-render/start/viewport',params={'settings':'{"width":320,"base":"blank"}'})
+  self.assertEqual(start.status_code,202)
+  job=start.json()['job']
+  self.assertEqual(job,start.headers['x-request-id'])
+  for _ in range(100):
+   result=self.c.get(f'/map-render/result/{job}')
+   if result.json().get('state')=='ready':break
+   time.sleep(.02)
+  else:self.fail('Viewport job did not finish')
+  image=b''.join(base64.b64decode(self.c.get(f'/map-render/result/{job}',params={'part':part}).json()['data'])
+                 for part in range(result.json()['parts']))
+  self.assertTrue(image.startswith(b'\x89PNG'))
+  self.assertEqual(self.c.get(f'/map-render/result/{job}',params={'part':100000}).status_code,416)
  def test_missing_local(self):
   with patch.dict(os.environ,{},clear=True):self.assertEqual(self.c.post('/pdf',json={'mode':'local'}).status_code,503)
