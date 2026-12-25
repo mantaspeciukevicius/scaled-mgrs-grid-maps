@@ -61,3 +61,7 @@
 - Move the preloaded navigation map above the print settings and add a compact location search for Plus Codes, MGRS and decimal coordinates.
 - Keep print rendering separate from navigation. Choose a print style to reveal the preview, with source selection and custom overlays in a collapsed section.
 - Use a lighter local OpenStreetMap render for the navigation workspace. Print previews and exports retain their full map styles.
+
+## 2026-12-25 — Compact print preview delivery
+
+- Deliver a compact on-screen preview in a single HTML response. Keep chunked delivery as a fallback and retain full resolution for PDF export.

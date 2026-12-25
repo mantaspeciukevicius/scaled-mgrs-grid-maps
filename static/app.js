@@ -119,6 +119,20 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
             continue;
         }
         if(result.state==='ready'){
+            if(kind==='preview'){
+                try {
+                    const response=await request(`/print-view/${job}/${newAttempt()}`,undefined,
+                        'text/html',operation,source,undefined,job);
+                    const documentNode=new DOMParser().parseFromString(await response.text(),'text/html');
+                    const image=documentNode.getElementById('print-image');
+                    if(image){
+                        const bytes=decodeBytes(JSON.parse(image.textContent));
+                        return {blob:new Blob([bytes],{type:'image/jpeg'}),job,source,sheet:result.sheet};
+                    }
+                }catch(error){
+                    if(signal?.aborted)throw error;
+                }
+            }
             if(kind!=='viewport'){
                 const data=await receivePrint(get,result.bytes,operation,source,job,signal);
                 return {blob:new Blob(data,{type:result.media_type}),job,source,sheet:result.sheet};
