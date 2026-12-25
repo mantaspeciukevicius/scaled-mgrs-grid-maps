@@ -36,7 +36,7 @@ class API(unittest.TestCase):
    self.assertEqual(response.status_code,422)
    self.assertIn('x-request-id',response.headers)
  def test_render_job_returns_png_parts_as_json(self):
-  start=self.c.get('/map-render/start/viewport',params={'settings':'{"width":320,"base":"blank"}'})
+  start=self.c.get('/map-render/start/viewport/unique-test',params={'settings':'{"width":320,"base":"blank"}'})
   self.assertEqual(start.status_code,202)
   job=start.json()['job']
   self.assertEqual(job,start.headers['x-request-id'])
@@ -45,8 +45,10 @@ class API(unittest.TestCase):
    if result.json().get('state')=='ready':break
    time.sleep(.02)
   else:self.fail('Viewport job did not finish')
-  image=b''.join(base64.b64decode(self.c.get(f'/map-render/result/{job}',params={'part':part}).json()['data'])
-                 for part in range(result.json()['parts']))
+  parts=[self.c.get(f'/map-render/result/{job}/part/{index}').json()
+         for index in range(result.json()['parts'])]
+  self.assertEqual([part['part'] for part in parts],list(range(len(parts))))
+  image=b''.join(base64.b64decode(part['data']) for part in parts)
   self.assertTrue(image.startswith(b'\x89PNG'))
   self.assertEqual(self.c.get(f'/map-render/result/{job}',params={'part':100000}).status_code,416)
  def test_plus_codes(self):

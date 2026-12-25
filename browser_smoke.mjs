@@ -4,7 +4,7 @@ const upstream = process.argv[2] || 'http://127.0.0.1:8769';
 const allSources = process.argv.includes('--all-sources');
 const restricted = allSources || process.argv.includes('--restricted-preview');
 const requestsThroughProxy = [];
-const pendingResponses = new Map();
+const cachedResponses = new Map();
 let base = upstream;
 let proxy;
 if (restricted) {
@@ -22,18 +22,21 @@ if (restricted) {
             response.end('Blocked');
             return;
         }
-        if(!target.searchParams.has('part') && pendingResponses.has(target.pathname)){
-            response.writeHead(200,{'content-type':'application/json'});
-            response.end(pendingResponses.get(target.pathname));
+        const mapJob=target.pathname.startsWith('/map-render/');
+        // Model a preview cache that keys responses by path and ignores queries.
+        if(mapJob && cachedResponses.has(target.pathname)){
+            const cached=cachedResponses.get(target.pathname);
+            response.writeHead(cached.status,cached.headers);
+            response.end(cached.body);
             return;
         }
         const forwarded=http.get(target, incoming => {
-            if(target.pathname.startsWith('/map-render/result/') && !target.searchParams.has('part')){
+            if(mapJob){
                 const chunks=[];
                 incoming.on('data',chunk=>chunks.push(chunk));
                 incoming.on('end',()=>{
                     const body=Buffer.concat(chunks);
-                    if(body.toString()==='{"state":"pending"}')pendingResponses.set(target.pathname,body);
+                    if(incoming.statusCode<300)cachedResponses.set(target.pathname,{status:incoming.statusCode,headers:incoming.headers,body});
                     response.writeHead(incoming.statusCode,incoming.headers);
                     response.end(body);
                 });
@@ -149,7 +152,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         await ready();
         assert(!el('preview').hidden && pixels(el('preview'))>30,'Print preview has no geographic pixels');
         const originalFetch=window.fetch;
-        window.fetch=(path,...args)=>String(path).startsWith('/map-render/start/viewport?')
+        window.fetch=(path,...args)=>String(path).startsWith('/map-render/start/viewport/')
             ?Promise.resolve(new Response('Blocked',{status:403,statusText:'Blocked'}))
             :originalFetch(path,...args);
         el('viewrefresh').click();
@@ -157,6 +160,25 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
             await new Promise(resolve=>setTimeout(resolve,50));
         assert(el('status').textContent.includes('Navigation map for OpenStreetMap (HTTP 403)'), 'Blocked response lacks source, action and status');
         assert(!el('viewimage').hidden && pixels(el('viewimage'))>30,'Previous map disappeared after a failed refresh');
+        window.fetch=originalFetch;
+        const viewport=el('viewport');
+        viewport.setPointerCapture=()=>{};
+        const oldLon=Number(el('lon').value);
+        viewport.dispatchEvent(new PointerEvent('pointerdown',{clientX:100,clientY:100,pointerId:1,pointerType:'touch'}));
+        viewport.dispatchEvent(new PointerEvent('pointermove',{clientX:125,clientY:110,pointerId:1,pointerType:'touch'}));
+        viewport.dispatchEvent(new PointerEvent('pointerup',{clientX:125,clientY:110,pointerId:1,pointerType:'touch'}));
+        await ready();
+        assert(Number(el('lon').value)<oldLon && pixels(el('viewimage'))>30,'Mobile drag did not update the rendered map');
+        window.fetch=(path,options)=>String(path).startsWith('/map-render/start/viewport/')
+            ?new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}))
+            :originalFetch(path,options);
+        el('sourcechecks').open=true;
+        el('checksources').click();
+        const stop=el('sourcechecks').querySelector('.cancel-operation');
+        assert(!stop.hidden && !stop.disabled,'Stop checks is unavailable during a stalled fetch');
+        stop.click();
+        for(let i=0;i<60&&el('checksources').disabled;i++)await new Promise(resolve=>setTimeout(resolve,50));
+        assert(!el('checksources').disabled && el('sourcecheckstatus').textContent.startsWith('Stopped.'),'Stopping did not unlock the map checks');
         window.fetch=originalFetch;
         let download;
         HTMLAnchorElement.prototype.click=function() {
@@ -167,7 +189,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         assert(download,'PDF download did not start');
         assert(new TextDecoder().decode((await download).slice(0,5))==='%PDF-','PDF bytes invalid');
         el('preview').scrollIntoView();
-        return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, pasted Plus Code, print preview, source-specific HTTP 403 and PDF';
+        return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
     }
     assert(el('base').value==='osm','OSM is the active base');
     el('settings').requestSubmit();
@@ -229,7 +251,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     const requests=[];
     const originalFetch=window.fetch;
     window.fetch=(path,...args)=>{
-        requests.push(new URL(path,location.href).pathname);
+        requests.push(new URL(path,location.href).pathname.split('/').slice(0,4).join('/'));
         return originalFetch(path,...args);
     };
     const previousLon=Number(el('lon').value);
@@ -289,10 +311,10 @@ if(check.exceptionDetails || errors.length) {
 if (proxy) {
     const paths = requestsThroughProxy.filter(request=>request.method==='GET').map(request=>request.path);
     const expected=allSources?['viewport']:['viewport','preview','pdf'];
-    if (expected.some(kind=>!paths.includes('/map-render/start/'+kind)) && !allSources) {
+    if (expected.some(kind=>!paths.some(path=>path.startsWith('/map-render/start/'+kind+'/'))) && !allSources) {
         // The preloaded viewport can satisfy the first view without a render.
-        if (['preview','pdf'].some(kind=>!paths.includes('/map-render/start/'+kind))) process.exitCode=1;
+        if (['preview','pdf'].some(kind=>!paths.some(path=>path.startsWith('/map-render/start/'+kind+'/')))) process.exitCode=1;
     }
-    if(allSources && !paths.includes('/map-render/start/viewport'))process.exitCode=1;
+    if(allSources && !paths.some(path=>path.startsWith('/map-render/start/viewport/')))process.exitCode=1;
     proxy.close();
 }

@@ -11,3 +11,6 @@
 .map-diagnostics button{width:auto}
 #sourcechecklist{padding-left:20px;overflow-wrap:anywhere}
 #sourcechecklist li{margin:.5em 0}
+
+.cancel-operation{width:auto}
+.cancel-operation[hidden]{display:none}
