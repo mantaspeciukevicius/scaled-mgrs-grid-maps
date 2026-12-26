@@ -11,8 +11,8 @@ Cloudflare may ask you to complete a browser check.
 
 1. **Choose your area.** Drag the navigation map or search by town name,
    Plus Code, MGRS, or decimal latitude and longitude. Check the displayed
-   centre and the red print rectangle. It resizes when you change paper,
-   orientation, or print scale.
+   centre and the red print rectangle. Changing the paper, orientation, or
+   print scale adjusts the navigation extent around the frame.
 2. **Choose the map.** Both a map source and a compatible print style are required.
    The browser starts with TOP50LKS and Topographic when the source is available.
    Custom overlays and saved configurations are available in this step.

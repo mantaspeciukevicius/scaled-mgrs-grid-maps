@@ -236,6 +236,7 @@ async function task(fn) {
         busy=false;
         for(const button of cancelButtons)button.hidden=true;
         for(const button of buttons)button.disabled=false;
+        if(printViewportPending)queueMicrotask(refreshPrintViewport);
     }
 }
 function clearPrintImage() {
@@ -351,7 +352,7 @@ $('settings').addEventListener('change',event=>{
         clearExportLinks();
     }
     if(viewLast&&event.target.matches('#paper,#orientation,#scale')){
-        setPrintRectangle(viewZoom);
+        refreshPrintViewport();
     }
 });
 
@@ -552,18 +553,21 @@ const view=$('viewport');
 const viewImage=$('viewimage');
 let viewZoom=2,viewLast=null,viewStart=null,zoomTimer=null;
 
-function printDimensions(settings) {
-    const paper=settings.paper==='A3'?[297,420]:[210,297];
-    if(settings.landscape)paper.reverse();
-    return [(paper[0]-20)*settings.scale,(paper[1]-30)*settings.scale];
+function setPrintRectangle(zoom) {
+    const size=100/zoom+'%';
+    $('printrect').style.width=size;
+    $('printrect').style.height=size;
 }
 
-function setPrintRectangle(zoom) {
-    if(!viewLast)return;
-    const [viewWidth,viewHeight]=printDimensions(viewLast.p);
-    const [printWidth,printHeight]=printDimensions(payload());
-    $('printrect').style.width=100*printWidth/(viewWidth*zoom)+'%';
-    $('printrect').style.height=100*printHeight/(viewHeight*zoom)+'%';
+let printViewportPending=false;
+
+function refreshPrintViewport() {
+    if(busy){
+        printViewportPending=true;
+        return;
+    }
+    printViewportPending=false;
+    task(()=>workspace());
 }
 
 function navigationSettings(p) {
