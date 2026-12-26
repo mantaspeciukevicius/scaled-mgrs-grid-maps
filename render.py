@@ -7,7 +7,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.lib.colors import Color, black, white
-from mgrs_lt import format_centre, zone_for_lon
+from mgrs_lt import format_centre, squares_on_sheet, zone_for_lon
 from north_reference import draw_north_reference
 BASE='https://www.geoportal.lt/arcgis/rest/services/NZT/'
 SERVICES={'aerial2':'ORT2LT','aerial':'ORT10LT_2024_2026','topo':'TOP50LKS','detail':'GRPK'}
@@ -68,6 +68,24 @@ def mosaic(g,service,loader=fetch):
     if service=='aerial2' and all(low==high for low,high in out.getextrema()):
         raise RemoteCoverageError('ORT2LT returned a blank map for this area. Try ORT10LT.')
     return out
+def draw_square_table(c, page_height, zone, bounds):
+    rows = squares_on_sheet(zone, bounds)
+    cell_width = 28*mm if any(len(cell)>1 for row in rows for cell in row) else 15*mm
+    row_height = 2.45*mm
+    left, top = 36*mm, (page_height-0.8)*mm
+    c.saveState()
+    c.setFont('Helvetica', 5.5)
+    c.setLineWidth(.3)
+    c.drawString(10*mm, top-1.78*mm, '100 km MGRS squares')
+    for index, row in enumerate(rows):
+        bottom = top-(index+1)*row_height
+        for column, codes in enumerate(row):
+            x = left+column*cell_width
+            c.rect(x,bottom,cell_width,row_height,fill=0,stroke=1)
+            c.drawCentredString(x+cell_width/2,bottom+.62*mm,' / '.join(codes))
+    c.restoreState()
+
+
 def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,source_year=None):
     pw,ph,w,h,sr,b,W,H=g; x0,y0,x1,y1=b
     c=canvas.Canvas(str(path),pagesize=(pw*mm,ph*mm)); X=lambda e:(10+(e-x0)*1000/scale)*mm; Y=lambda n:(20+(n-y0)*1000/scale)*mm
@@ -90,6 +108,8 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
             c.line(X(x0),Y(n),X(x1),Y(n))
             c.drawRightString(X(x0)-3,Y(n)-2,label)
             c.drawString(X(x1)+3,Y(n)-2,label)
+    if grid and image:
+        draw_square_table(c,ph,sr-32600,b)
     footer_top=13.5 if grid else 17.5
     if image:draw_north_reference(c,(pw-10)*mm,(6 if grid else 7)*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
