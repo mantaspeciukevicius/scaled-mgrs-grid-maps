@@ -1,5 +1,9 @@
 # Development changelog
 
+## Mobile map controls
+
+- Added pinch-to-zoom without changing print scale, refreshed navigation after moving the print preview, and kept map controls available during file preparation. Added map loading badges and an expiry notice for download links.
+
 ## Print readability
 
 - Size local road, track and contour strokes in millimetres. Place settlement labels before street labels and use alternative positions to avoid collisions. Use DejaVu Sans for Lithuanian characters. Label longer index contours with a light halo and wrap source credits clear of the north diagram and scale ruler.

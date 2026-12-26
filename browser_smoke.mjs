@@ -136,6 +136,16 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         }
         throw Error('UI did not become ready');
     };
+    const filesReady = async () => {
+        for(let i=0;i<1800;i++){
+            if(el('exportprogress').hidden){
+                assert(!el('exportstatus').textContent, el('exportstatus').textContent);
+                return;
+            }
+            await new Promise(resolve=>setTimeout(resolve,150));
+        }
+        throw Error('Print files did not become ready');
+    };
     await ready();
     const steps=[...document.querySelectorAll('#settings > .step')];
     assert(steps.length===3&&steps.map(step=>step.getAttribute('aria-labelledby')).join()==='area-heading,style-heading,print-heading',
@@ -267,10 +277,33 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         window.fetch=originalFetch;
         el('settings').requestSubmit();
         await ready();
+        const print = el('preview');
+        print.setPointerCapture = () => {};
+        const printLon = Number(el('lon').value);
+        for (const [type,x] of [['pointerdown',100],['pointermove',124],['pointerup',124]]) {
+            print.dispatchEvent(new PointerEvent(type,{clientX:x,clientY:100,pointerId:5,pointerType:'touch'}));
+        }
+        await ready();
+        assert(Number(el('lon').value)<printLon && viewLast.p.lon===Number(el('lon').value),
+            'Moving the print preview did not synchronise navigation');
         el('preparefiles').click();
         assert(!el('exportprogress').hidden&&el('download').hidden&&el('directpdf').hidden&&el('fullimage').hidden,
             'Pending exports exposed a link or skipped loading feedback');
+        const priorZoom = viewLast.zoom;
+        const priorScale = el('scale').value;
+        const touch = (type,id,x) => viewport.dispatchEvent(new PointerEvent(type,{
+            clientX:x,clientY:100,pointerId:id,pointerType:'touch'
+        }));
+        touch('pointerdown',11,100);
+        touch('pointerdown',12,200);
+        touch('pointermove',12,250);
+        assert(el('viewimage').style.transform.startsWith('scale('),'Pinch did not update the map during export');
+        touch('pointerup',12,250);
+        touch('pointerup',11,100);
         await ready();
+        assert(viewLast.zoom<priorZoom && el('scale').value===priorScale,'Pinch changed the print scale or failed to zoom');
+        await filesReady();
+        assert(!el('fileexpiry').hidden,'Export links are missing their expiry notice');
         assert(el('exportprogress').hidden&&!el('download').hidden&&!el('directpdf').hidden&&!el('fullimage').hidden,
             'Completed exports did not reveal the links');
         assert(el('fullimage').getBoundingClientRect().left>el('directpreview').getBoundingClientRect().left,
@@ -390,7 +423,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     assert(!el('preview').hidden,'Update preview did not restore the sheet');
     window.fetch=originalFetch;
     el('preparefiles').click();
-    await ready();
+    await filesReady();
     assert(!el('download').hidden,'Browser did not expose a PDF download');
     const pdf=await (await fetch(el('download').href)).arrayBuffer();
     assert(new TextDecoder().decode(pdf.slice(0,5))==='%PDF-','Download body is not a PDF');
