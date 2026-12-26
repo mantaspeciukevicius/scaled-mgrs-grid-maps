@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from render import RenderCancelled, check_render_cancelled, render_cancelled
 
+from user_error_log import error_log
+
 logger = logging.getLogger('uvicorn.error')
 
 
@@ -99,6 +101,10 @@ def render_job(job_id,kind,settings,request,render_payload):
                 result = {'detail':'Generated map exceeds the result memory limit','status':507}
             jobs[job_id].update(result,finished=time.monotonic())
             trim_finished_jobs()
+    if not cancellation.is_set() and result['status'] >= 400:
+        detail = ' '.join(str(result.get('detail') or '').split())[:300]
+        error_log.warning('render job=%s kind=%s source=%s status=%s detail=%s',
+                          job_id, kind, source, result['status'], detail)
     logger.info('map job id=%s kind=%s source=%s status=%s ms=%.0f',
                 job_id,kind,source,result['status'],(time.perf_counter()-started)*1000)
 

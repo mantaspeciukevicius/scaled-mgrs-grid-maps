@@ -6,10 +6,12 @@ services:
     ports:
       - "${MAP_BIND:-127.0.0.1}:${MAP_PORT:-8769}:8000"
     environment:
+      MAP_ERROR_LOG_DIR: /var/log/map-studio
       MAP_CONFIG: /config/config.json
       MAP_STARTUP_IMAGE: "${MAP_STARTUP_IMAGE:-}"
       ALLOW_REMOTE: "${ALLOW_REMOTE:-0}"
     volumes:
+      - error-logs:/var/log/map-studio
       - ${MAP_CONFIG_FILE:-./config.json}:/config/config.json:ro
       - ${MAP_DATA:-./data}:/data:ro
     read_only: true
@@ -31,3 +33,6 @@ services:
       options:
         max-size: 10m
         max-file: '3'
+
+volumes:
+  error-logs:

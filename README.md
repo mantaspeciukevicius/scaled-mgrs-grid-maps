@@ -50,7 +50,8 @@ requires a separate address dataset.
   TOP50LKS topographic maps, and a remote GRPK base. Remote use is configured
   per deployment. ORT2LT coverage varies by location.
 - **Terrain** uses a local elevation raster. The LarkBox Copernicus pilot covers
-  the Vilnius, Labanoras and Trakai areas. If a sheet extends beyond coverage,
+  the Vilnius, Labanoras and Trakai areas. TOP50LKS already contains contours,
+  so the app hides the added-contour controls for that source. If a sheet extends beyond coverage,
   use **Retry without added terrain** to keep the base and other overlays. See [source terms and coverage](DATA_SOURCES.md).
 
 </details>
@@ -143,7 +144,10 @@ a proxy that blocks binary map responses.
 
 Open **Map source checks** to test the enabled sources at the current centre.
 Filter `docker compose logs maps` by the job ID shown beside a failed render.
-The app logs source, status, and timing for render jobs.
+The app logs source, status, and timing for render jobs. A private Docker volume
+keeps HTTP, render and reported browser errors in `/var/log/map-studio/user-errors.log`.
+Ten rotating files cap retention at 100 MB total. Browser reports omit coordinates,
+query strings and error text. Requests blocked upstream may never reach the log.
 
 Navigation uses cached local OpenStreetMap tiles and preloads surrounding areas.
 Physical printer calibration remains pending. The app rejects print sheets

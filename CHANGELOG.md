@@ -1,5 +1,9 @@
 # Development changelog
 
+## Built-in contours and error retention
+
+- Hide added contours on TOP50LKS and ignore conflicting contour flags in old presets. Keep a private rolling log for API, render, and browser errors with a 100 MB total cap.
+
 ## Trakai elevation coverage
 
 - Added the N54 E024 Copernicus elevation tile to the LarkBox dataset. Previews outside coverage now offer a retry that removes only the added elevation contours and hillshade.

@@ -1,6 +1,11 @@
 'use strict';
 const $=id=>document.getElementById(id);let busy=false,last=null,start=null,baseCatalog=[],operationController=null;
-const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:$('paper').value,landscape:$('orientation').value==='landscape',scale:Number($('scale').value),mode:$('mode').value,grid:$('grid').checked,contours:$('contours').checked,interval:Number($('interval').value),...(!$('base').value||$('base').value==='legacy'?{}:{base:$('base').value,overlays:Object.fromEntries([...document.querySelectorAll('#overlays input[type=checkbox]:checked')].map(e=>[e.value,Number($(e.value+'-opacity').value)/100]))})});
+function baseHasContours() {
+    const source = $('base').value;
+    if (source === 'legacy') return $('mode').value === 'topo';
+    return baseCatalog.some(base => base.id === source && base.includes_contours);
+}
+const payload=()=>({lat:Number($('lat').value),lon:Number($('lon').value),paper:$('paper').value,landscape:$('orientation').value==='landscape',scale:Number($('scale').value),mode:$('mode').value,grid:$('grid').checked,contours:!baseHasContours()&&$('contours').checked,interval:Number($('interval').value),...(!$('base').value||$('base').value==='legacy'?{}:{base:$('base').value,overlays:Object.fromEntries([...document.querySelectorAll('#overlays input[type=checkbox]:checked')].filter(e=>e.value!=='contours'||!baseHasContours()).map(e=>[e.value,Number($(e.value+'-opacity').value)/100]))})});
 const routeLabels={
     '/health':'Service status','/sources':'Map sources','/sheet':'Print settings',
     '/preview':'Print preview','/viewport':'Navigation map','/pdf':'PDF download',
@@ -16,11 +21,23 @@ function requestUrl(path,data) {
     return data===undefined?path:`${path}?${new URLSearchParams({settings:JSON.stringify(data)})}`;
 }
 
+function reportClientError(category, response, job) {
+    const validId = id => /^[a-f0-9]{12}$/.test(id || '') ? id : null;
+    const event = {category, status: response?.status || null,
+        request_id: validId(response?.headers.get('X-Request-ID')), job_id: validId(job)};
+    navigator.sendBeacon('/client-error', new Blob([JSON.stringify(event)], {type:'application/json'}));
+}
+
+window.addEventListener('error', () => reportClientError('script'));
+window.addEventListener('unhandledrejection', () => reportClientError('script'));
+
 function diagnostic(path,type,response,detail,source,job) {
     const id=response?.headers.get('X-Request-ID');
     console.error('MGRS Maps LT generator', {path,type,source,status:response?.status,requestId:id,job});
     const status=response? ` (HTTP ${response.status}${id?`, request ${id}`:''})`:'';
     const error=new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
+    reportClientError(type, response, job);
+    error.reported=true;
     error.gatewayBlocked=response?.status===403&&!id;
     error.terrainCoverage=response?.status===422 &&
         /^(No elevation data for this area|Elevation data covers only part of this area)/.test(detail);
@@ -254,6 +271,7 @@ async function task(fn) {
         $('status').textContent=controller.signal.aborted?'Stopped.':'';
     }catch(error){
         $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
+        if (!controller.signal.aborted && !error.reported) reportClientError('ui');
         if (!controller.signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
     }finally{
         operationController=null;
@@ -454,7 +472,15 @@ function contourOverlayControl() {
 }
 
 function syncContourInterval() {
-    $('contour-interval').hidden=!$('contours').checked;
+    const builtIn = baseHasContours();
+    const custom = contourOverlayControl();
+    $('contour-row').hidden = builtIn;
+    if (custom) custom.closest('label').hidden = builtIn;
+    if (builtIn) {
+        $('contours').checked = false;
+        if (custom) custom.checked = false;
+    }
+    $('contour-interval').hidden = builtIn || !$('contours').checked;
 }
 
 $('settings').addEventListener('change',event=>{
@@ -544,6 +570,7 @@ $('preparefiles').onclick = async () => {
     } catch (error) {
         cancelRender(exportJob);
         $('exportstatus').textContent = signal.aborted ? 'File preparation stopped.' : error.message;
+        if (!signal.aborted && !error.reported) reportClientError('ui');
         if (!signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
     } finally {
         exportController = undefined;
@@ -929,6 +956,7 @@ $('base').onchange=()=>{
     clearPrintImage();
     $('summary').textContent='Choose a print style for this source.';
     updateStyles();
+    syncContourInterval();
     syncPreviewAction();
 };
 
@@ -995,6 +1023,7 @@ function updateStyles(){
 
 Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
     updateStyles();
+    syncContourInterval();
     syncPreviewAction();
     return task(async()=>{
         if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(navigationSettings(payload()))){
