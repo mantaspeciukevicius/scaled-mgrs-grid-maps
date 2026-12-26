@@ -102,6 +102,33 @@ def draw_square_table(c, page_height, zone, bounds):
     c.restoreState()
 
 
+def draw_attribution(c, credit, top, map_width, has_image):
+    """Wrap credits to stay clear of both the north diagram and scale ruler."""
+    words = credit.split()
+    for size, spacing in ((7, 2.65), (6.5, 2.4), (6, 2.2)):
+        lines = []
+        remaining = words.copy()
+        baseline = top
+        while remaining and baseline >= 2.4:
+            reserved = 102 if baseline <= 6.5 else 77 if has_image else 0
+            width = (map_width - reserved) * mm
+            line = remaining.pop(0)
+            while remaining and c.stringWidth(line + ' ' + remaining[0], 'Helvetica', size) <= width:
+                line += ' ' + remaining.pop(0)
+            lines.append((baseline, line))
+            baseline -= spacing
+        if not remaining:
+            break
+
+    c.setFont('Helvetica', size)
+    for baseline, line in lines:
+        c.drawString(10*mm, baseline*mm, line)
+    if remaining:
+        # Keep the complete attribution accessible on sheets with unusually long credits.
+        c.setSubject(credit)
+        c.drawString(10*mm, 1.5*mm, 'Additional source credits in PDF document properties.')
+
+
 def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,source_year=None):
     pw,ph,w,h,sr,b,W,H=g; x0,y0,x1,y1=b
     c=canvas.Canvas(str(path),pagesize=(pw*mm,ph*mm)); X=lambda e:(10+(e-x0)*1000/scale)*mm; Y=lambda n:(20+(n-y0)*1000/scale)*mm
@@ -111,7 +138,9 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
         c.setFillColor(black);c.setFont('Helvetica-Bold',15);c.drawCentredString(pw*mm/2,ph*mm/2,'CALIBRATION ONLY - NO MAP DATA')
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5);c.setFont('Helvetica',6);c.setFillColor(black)
     if grid:
+        c.setStrokeAlpha(.76)
         if service in AERIAL_BASES:
+            c.setStrokeAlpha(.95)
             c.setStrokeColor(Color(1,.93,.55))
             c.setLineWidth(.7)
         for e in range(math.ceil(x0/1000)*1000,math.floor(x1/1000)*1000+1,1000):
@@ -124,31 +153,26 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
             c.line(X(x0),Y(n),X(x1),Y(n))
             c.drawRightString(X(x0)-3,Y(n)-2,label)
             c.drawString(X(x1)+3,Y(n)-2,label)
+    c.setStrokeAlpha(1)
     if grid and image:
         draw_square_table(c,ph,sr-32600,b)
-    footer_top=13.5 if grid else 17.5
+    footer_top=15.4 if grid else 17.5
     if image:draw_north_reference(c,(pw-10)*mm,(6 if grid else 7)*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
     year=source_year or map_source_year(service)
-    edition=f' | Map year: {year}' if image and year else ''
+    edition=f' | Map year {year}' if image and year else ''
     footer_width=(w-77 if image else w)*mm
     centre_mgrs=format_centre(lat,lon)
-    details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {centre_mgrs} | Grid north up{edition}'
+    orientation = '' if image else ' | Grid north up'
+    details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {centre_mgrs}{orientation}{edition}'
     lines=simpleSplit(details,'Helvetica',8,footer_width)
     for i,line in enumerate(lines):
         c.drawString(10*mm,(footer_top-i*2.7)*mm,line)
     credit=(attribution or REMOTE_CREDITS.get(service,'Map imagery')) if image else 'No geographic imagery.'
     credit_text='Print actual size (100%). '+credit
     credit_top=footer_top-len(lines)*2.7
-    credit_size,credit_spacing=7,2.7
-    credit_lines=simpleSplit(credit_text,'Helvetica',credit_size,footer_width)
-    if credit_top-(len(credit_lines)-1)*credit_spacing<6:
-        credit_size,credit_spacing=6,2
-        credit_lines=simpleSplit(credit_text,'Helvetica',credit_size,min(footer_width,(w-100)*mm))
-    c.setFont('Helvetica',credit_size)
-    for i,line in enumerate(credit_lines):
-        c.drawString(10*mm,(credit_top-i*credit_spacing)*mm,line)
+    draw_attribution(c, credit_text, credit_top, w, bool(image))
     c.line((pw-110)*mm,4*mm,(pw-10)*mm,4*mm);c.drawRightString((pw-10)*mm,5*mm,'100 mm')
     c.save()
 if __name__=='__main__':

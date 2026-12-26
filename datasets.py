@@ -9,6 +9,14 @@ import contourpy
 from render import check_render_cancelled
 from local_layers import elevation
 
+def label_font(size, bold=False):
+    family = 'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
+    try:
+        return ImageFont.truetype(family, size)
+    except OSError:
+        return ImageFont.load_default(size=size)
+
+
 def layers(path):
     return fiona.listlayers(path)
 
@@ -43,11 +51,24 @@ def draw_vectors(g,sources):
     *_,sr,b,w,h=g
     im=Image.new('RGBA',(w,h))
     pixels_per_mm=w/g[2] if g[2] else 4
-    font=ImageFont.load_default(size=max(10,round(2.6*pixels_per_mm)))
-    padding=max(3,round(pixels_per_mm))
-    halo=max(1,round(.2*pixels_per_mm))
-    def px(x,y):return ((x-b[0])*w/(b[2]-b[0]),(b[3]-y)*h/(b[3]-b[1]))
-    label_boxes=[]
+    def stroke(mm):
+        return max(1, round(mm * pixels_per_mm))
+
+    street_font = label_font(max(9, stroke(2.2)))
+    place_font = label_font(max(10, stroke(2.8)), bold=True)
+    halo = stroke(.29)
+    padding = stroke(.8)
+
+    def px(x,y):
+        return ((x-b[0])*w/(b[2]-b[0]), (b[3]-y)*h/(b[3]-b[1]))
+
+    labels = []
+    line_styles = {
+        'road': ('#fff0bb', .42),
+        'track': ('#765137', .26),
+        'water': ('#397cab', .28),
+        'forest_line': ('#476843', .22),
+    }
     for spec in sources:
         # Draw one layer at a time so polygon holes reveal the earlier layers.
         layer=Image.new('RGBA',(w,h))
@@ -58,26 +79,18 @@ def draw_vectors(g,sources):
                 for part in geom.geoms:
                     draw(part,k,name)
             elif geom.geom_type=='LineString':
-                pts=[px(*p[:2]) for p in geom.coords]
-                if k=='name':
-                    if name and geom.length>(b[2]-b[0])*12*pixels_per_mm/w and len(name)>1:
-                        point=geom.interpolate(.5,normalized=True)
-                        draw(point,k,name)
+                if k == 'name':
+                    if name and geom.length > (b[2]-b[0])*15*pixels_per_mm/w:
+                        point = geom.interpolate(.5, normalized=True)
+                        labels.append((False, geom.length, name, px(point.x, point.y)))
                     return
-                colors={'road':'#ffe6a5','track':'#9a7354','water':'#5c9ec7','forest_line':'#547849'}
-                if k=='road':
-                    d.line(pts,fill='#a28c71',width=4)
-                d.line(pts,fill=colors.get(k,'#756d63'),width=2)
-            elif geom.geom_type=='Point' and name:
-                x,y=px(geom.x,geom.y)
-                bounds=d.textbbox((x+4,y),name,font=font,stroke_width=halo)
-                if bounds[2]>w or bounds[3]>h or any(
-                    bounds[0]-padding<r and bounds[2]+padding>l and bounds[1]-padding<b and bounds[3]+padding>t
-                    for l,t,r,b in label_boxes
-                ):
-                    return
-                label_boxes.append(bounds)
-                d.text((x+4,y),name,font=font,fill='#191e1a',stroke_width=halo,stroke_fill='white')
+                pts = [px(*p[:2]) for p in geom.coords]
+                color, width = line_styles.get(k, ('#756d63', .25))
+                if k == 'road':
+                    d.line(pts, fill='#816c55', width=max(stroke(.68), stroke(width)+2))
+                d.line(pts, fill=color, width=stroke(width))
+            elif geom.geom_type == 'Point' and name:
+                labels.append((True, 0, name, px(geom.x, geom.y)))
             elif geom.geom_type=='Polygon':
                 colors={
                     'water':('#a9d6ec','#64a6cc'),
@@ -97,6 +110,29 @@ def draw_vectors(g,sources):
         for geom,k,name in features(g,**spec):
             draw(geom,k,name)
         im=Image.alpha_composite(im,layer)
+    d = ImageDraw.Draw(im)
+    placed = []
+    names = {}
+    for is_place, _, name, (x, y) in sorted(labels, key=lambda label: label[:2], reverse=True):
+        check_render_cancelled()
+        font = place_font if is_place else street_font
+        if any(abs(x-px_) < stroke(35) and abs(y-py_) < stroke(35) for px_, py_ in names.get(name, ())):
+            continue
+        gap = stroke(1.1)
+        for offset_x, offset_y, anchor in (
+            (gap, 0, 'lm'), (-gap, 0, 'rm'), (0, -gap, 'mb'), (0, gap, 'mt')
+        ):
+            position = (x + offset_x, y + offset_y)
+            left, top, right, bottom = d.textbbox(position, name, font=font, anchor=anchor, stroke_width=halo)
+            if not (padding <= left and padding <= top and right <= w-padding and bottom <= h-padding):
+                continue
+            if any(left-padding < r and right+padding > l and top-padding < b and bottom+padding > t
+                   for l, t, r, b in placed):
+                continue
+            placed.append((left, top, right, bottom))
+            names.setdefault(name, []).append((x, y))
+            d.text(position, name, font=font, anchor=anchor, fill='#18231c', stroke_width=halo, stroke_fill='#fffef7')
+            break
     return im
 
 def contours(g,path,interval=10):
@@ -109,20 +145,35 @@ def contours(g,path,interval=10):
     if len(levels)>1000:raise ValueError('Too many contour levels')
     cg=contourpy.contour_generator(z=np.ma.masked_invalid(a))
     result=[]
-    labels=[]
-    ppm=w/g[2] if g[2] else 4
-    font=ImageFont.load_default(size=max(9,round(2.2*ppm)))
-    label_gap=max(110,25*ppm)
+    candidates = []
+    ppm = w/g[2] if g[2] else 4
+    font = label_font(max(9, round(2.35*ppm)))
+    halo = max(1, round(.30*ppm))
     for level in levels:
         check_render_cancelled()
+        index = round(level/interval) % 5 == 0
         for line in cg.lines(level):
-            if len(line)<2:continue
-            d.line([tuple(p+.5) for p in line],fill=(140,85,40,230),width=2 if round(level/interval)%5==0 else 1)
-            result.append((float(level),line))
-            if round(level/interval)%5==0 and len(line)>80:
-                x,y=line[len(line)//2]
-                if 20<x<w-45 and 12<y<h-15 and all((x-a)**2+(y-b)**2>label_gap**2 for a,b,_ in labels):
-                    labels.append((x,y,f'{level:g} m'))
-    for x,y,label in labels:
-        d.text((x,y),label,font=font,fill=(121,76,49,230),stroke_width=1,stroke_fill=(255,249,235,230))
+            if len(line) < 2:
+                continue
+            color = (112, 62, 33, 230) if index else (146, 90, 53, 230)
+            d.line([tuple(p+.5) for p in line], fill=color, width=max(1, round((.32 if index else .18)*ppm)))
+            result.append((float(level), line))
+            if index:
+                distances = np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))
+                if distances[-1] >= 22*ppm:
+                    candidates.append((distances[-1], level, line, distances))
+    placed = []
+    for length, level, line, distances in sorted(candidates, key=lambda candidate: candidate[0], reverse=True):
+        check_render_cancelled()
+        text = f'{level:g} m'
+        for fraction in (.5, .3, .7):
+            x, y = line[np.searchsorted(distances, length*fraction)+1]
+            left, top, right, bottom = d.textbbox((x,y), text, font=font, anchor='mm', stroke_width=halo)
+            if not (halo <= left and halo <= top and right < w-halo and bottom < h-halo):
+                continue
+            if any((x-a)**2+(y-b)**2 < (25*ppm)**2 for a,b in placed):
+                continue
+            d.text((x,y), text, font=font, anchor='mm', fill=(102,57,31,230), stroke_width=halo, stroke_fill=(255,249,235,230))
+            placed.append((x, y))
+            break
     return im,result

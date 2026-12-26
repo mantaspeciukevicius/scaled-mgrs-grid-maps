@@ -1,5 +1,9 @@
 # Development changelog
 
+## Print readability
+
+- Size local road, track and contour strokes in millimetres. Place settlement labels before street labels and use alternative positions to avoid collisions. Use DejaVu Sans for Lithuanian characters. Label longer index contours with a light halo and wrap source credits clear of the north diagram and scale ruler.
+
 ## Render performance
 
 - Separated viewport and print queues, bounded retained render results at completion, and added cancellation checkpoints in remote imagery and local overlay rendering.
