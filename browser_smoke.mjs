@@ -331,8 +331,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     el('zoomin').click();
     await ready();
     assert(viewLast.zoom!==before && el('scale').value===scale,'Navigation changed print scale');
-    el('mgrs').value='35ULA8910661342';
-    el('search').click();
+    el('pluscode').value='35ULA8910661342';
+    el('searchplus').click();
     await ready();
     assert(Math.abs(Number(el('lat').value)-54.6872)<.0001,'MGRS search mismatch');
     el('style').value='forest';

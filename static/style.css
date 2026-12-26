@@ -110,3 +110,6 @@ fieldset { min-width: 0; border: 1px solid var(--border); }
 .location-example-box span { position: absolute; right: -2px; bottom: 100%; border-radius: 4px 4px 0 0; padding: 0 6px; background: var(--callout-color); color: #141d18; font-size: .72rem; font-weight: 700; }
 .location-example-plus { top: 81.2%; height: 9.8%; --callout-color: #ffe083; color: var(--callout-color); }
 .location-example-coordinates { top: 91.1%; height: 7%; --callout-color: #a9efd1; color: var(--callout-color); }
+
+.coordinate-converter { margin-top: 16px; }
+.coordinate-converter label { margin-top: 10px; }

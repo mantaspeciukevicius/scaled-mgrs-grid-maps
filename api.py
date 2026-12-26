@@ -327,6 +327,13 @@ def plus_code_get(settings:str=Query(max_length=4096)):
 def sheet_get(settings:str=Query(max_length=4096)):
     return sheet(parse_settings(Sheet,settings))
 
+@app.get('/coordinates/encode',include_in_schema=False)
+def encode_get(settings:str=Query(max_length=4096)):
+    coordinates=parse_settings(Coordinate,settings)
+    try:return enc(coordinates)
+    except ValueError as error:raise HTTPException(422,str(error)) from error
+
+
 @app.get('/coordinates/decode',include_in_schema=False)
 def decode_get(settings:str=Query(max_length=4096)):
     return dec(parse_settings(Reference,settings))
