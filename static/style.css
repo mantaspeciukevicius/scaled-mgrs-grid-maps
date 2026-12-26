@@ -111,3 +111,26 @@ fieldset { min-width: 0; border: 1px solid var(--border); }
 
 .coordinate-converter { margin-top: 16px; }
 .coordinate-converter label { margin-top: 10px; }
+
+button.location-help-close[type="submit"] { background: #ff828c; color: #281417; }
+button.location-help-close[type="submit"]:hover { background: #ffa4ab; }
+
+.loading-dots::after {
+    content: "";
+    display: inline-block;
+    width: 18px;
+    height: 6px;
+    margin-inline-start: 6px;
+    color: var(--accent);
+    background: radial-gradient(circle, currentColor 2px, transparent 2.5px) 0 center / 6px 6px repeat-x;
+    vertical-align: middle;
+    animation: load-dots 1.15s steps(1, end) infinite;
+}
+@keyframes load-dots {
+    0% { clip-path: inset(0 66.667% 0 0); }
+    30% { clip-path: inset(0 33.333% 0 0); }
+    60% { clip-path: inset(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .loading-dots::after { animation: none; }
+}

@@ -226,6 +226,7 @@ async function task(fn) {
     for(const button of buttons)button.disabled=true;
     for(const button of cancelButtons)button.hidden=false;
     $('status').textContent='Working…';
+    $('status').classList.add('loading-dots');
     try {
         await fn();
         $('status').textContent=controller.signal.aborted?'Stopped.':'Ready';
@@ -233,6 +234,7 @@ async function task(fn) {
         $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
     }finally{
         operationController=null;
+        $('status').classList.remove('loading-dots');
         busy=false;
         for(const button of cancelButtons)button.hidden=true;
         for(const button of buttons)button.disabled=false;
@@ -628,13 +630,16 @@ async function workspace(p=payload()) {
     p=navigationSettings(p);
     const zoom=viewZoom;
     const previous=$('viewstatus').textContent;
-    $('viewstatus').textContent=`Loading ${sourceLabels[p.base||p.mode]}…`;
+    $('viewstatus').textContent=`Loading ${sourceLabels[p.base||p.mode]}`;
+    $('viewstatus').classList.add('loading-dots');
     try {
         const width=900;
         await paintMap(viewImage,'viewport',{...p,zoom,width,navigation:true});
     }catch(error){
         $('viewstatus').textContent=operationController?.signal.aborted?previous:error.message;
         throw error;
+    }finally{
+        $('viewstatus').classList.remove('loading-dots');
     }
     $('printrect').hidden=false;
     viewImage.style.transform='';
