@@ -123,3 +123,5 @@
 - Add a north-up table of the 100 km MGRS squares in the upper print margin, including both latitude-band codes where needed.
 
 - Rename the app to MGRS Maps LT generator and resize the navigation print rectangle when paper, orientation or scale changes.
+
+- Keep the red print frame proportional to the navigation view and redraw the map extent when paper, orientation or scale changes.
