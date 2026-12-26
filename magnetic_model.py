@@ -3,6 +3,7 @@ import io
 import math
 import re
 import tempfile
+from threading import Lock
 from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
@@ -19,6 +20,7 @@ MODEL_LINK = re.compile(r'''href=["']([^"']*/WMM\d{4}COF\.zip)["']''', re.IGNORE
 bundled_model = GeoMag()
 bundled_model.life_span  # Load coefficients before concurrent rendering.
 downloaded_model = None
+calculation_lock = Lock()
 
 
 def read_noaa(url):
@@ -71,3 +73,12 @@ def model_for_year(year):
             if start <= year < end:
                 return model
     return None
+
+
+def declination_for(lat, lon, year):
+    model = model_for_year(year)
+    if model is None:
+        return None, None
+    # GeoMag reuses a working matrix between calculations.
+    with calculation_lock:
+        return model.calculate(lat, lon, 0, year).d, model.model

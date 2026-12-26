@@ -1,7 +1,7 @@
 """North references for a projected print sheet."""
 from datetime import date
 
-from magnetic_model import model_for_year
+from magnetic_model import declination_for
 from pyproj import Proj
 from reportlab.lib.colors import HexColor
 from reportlab.lib.units import mm
@@ -11,9 +11,8 @@ def north_angles(lat, lon, epsg, day):
     first = date(day.year, 1, 1)
     year = day.year + (day-first).days / (date(day.year+1, 1, 1)-first).days
     true_from_grid = -Proj(f'EPSG:{epsg}').get_factors(lon,lat).meridian_convergence
-    model = model_for_year(year)
-    declination = model.calculate(lat, lon, 0, year).d if model else None
-    return true_from_grid, declination, model.model if model else None
+    declination, model_name = declination_for(lat, lon, year)
+    return true_from_grid, declination, model_name
 
 
 def draw_north_reference(canvas, right, bottom, lat, lon, epsg):
