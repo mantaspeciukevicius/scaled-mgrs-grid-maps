@@ -112,8 +112,8 @@ fieldset { min-width: 0; border: 1px solid var(--border); }
 .coordinate-converter { margin-top: 16px; }
 .coordinate-converter label { margin-top: 10px; }
 
-button.location-help-close[type="submit"] { background: #ff828c; color: #281417; }
-button.location-help-close[type="submit"]:hover { background: #ffa4ab; }
+button.location-help-close { background: #ff828c; color: #281417; }
+button.location-help-close:hover { background: #ffa4ab; }
 
 .loading-dots::after {
     content: "";
