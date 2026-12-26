@@ -65,8 +65,9 @@ def mosaic(g,service,loader=fetch):
     *_,sr,b,W,H=g; out=Image.new('RGB',(W,H))
     for (l,t,r,d),extent in tiles(b,W,H,limit=2048):
         out.paste(loader(service,sr,extent,(r-l,d-t)),(l,t))
-    if service=='aerial2' and all(low==high for low,high in out.getextrema()):
-        raise RemoteCoverageError('ORT2LT returned a blank map for this area. Try ORT10LT.')
+    if all(low == high for low, high in out.getextrema()):
+        suggestion = 'Try ORT10LT.' if service == 'aerial2' else 'Move the map or choose another source.'
+        raise RemoteCoverageError(f'{SERVICES[service]} returned a blank map for this area. {suggestion}')
     return out
 def draw_square_table(c, page_height, zone, bounds):
     rows = squares_on_sheet(zone, bounds)
