@@ -1,5 +1,9 @@
 # Development changelog
 
+## Release verification
+
+- Added a repeatable live verification command and published the LarkBox timings, source coverage probes, and exact-scale print checks for Vilnius and Labanoras.
+
 ## Magnetic declination
 
 - Check NOAA for standard World Magnetic Model coefficients at startup and daily. Use the sheet centre and print date to compute declination locally, and show both the calculation date and model edition on the map.
