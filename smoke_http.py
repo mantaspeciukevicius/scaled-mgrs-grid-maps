@@ -8,7 +8,7 @@ def main():
   req=urllib.request.Request(a.url.rstrip('/')+path,data=None if payload is None else json.dumps(payload).encode(),headers={'Content-Type':'application/json'})
   with urllib.request.urlopen(req,timeout=60) as r:return r.read()
  assert json.loads(call('/health'))['status']=='ok';print('PASS health')
- assert b'Map Print Studio' in call('/');print('PASS frontend')
+ assert b'MGRS Maps LT generator' in call('/');print('PASS frontend')
  assert json.loads(call('/sources'))['bases'];print('PASS sources')
  for paper in ['A4','A3']:
   for land in [False,True]:

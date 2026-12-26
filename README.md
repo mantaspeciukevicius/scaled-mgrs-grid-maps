@@ -1,17 +1,18 @@
-# Scaled MGRS Grid Maps
+# MGRS Maps LT generator
 
 A self-hosted web app for finding locations in Lithuania and printing maps at
 1:25,000 or 1:50,000. It supports A4 and A3, portrait and landscape, a vector
 1 km MGRS grid, and a 100 mm calibration ruler.
 
-[Open Map Print Studio](https://maps.mantasdev.com/) from Mantas Dev or directly.
+[Open MGRS Maps LT generator](https://maps.mantasdev.com/) from Mantas Dev or directly.
 Cloudflare may ask you to complete a browser check.
 
 ## Make a map
 
 1. **Choose your area.** Drag the navigation map or search by town name,
    Plus Code, MGRS, or decimal latitude and longitude. Check the displayed
-   centre and the red print rectangle.
+   centre and the red print rectangle. It resizes when you change paper,
+   orientation, or print scale.
 2. **Choose the map.** Both a map source and a compatible print style are required.
    The browser starts with TOP50LKS and Topographic when the source is available.
    Custom overlays and saved configurations are available in this step.
