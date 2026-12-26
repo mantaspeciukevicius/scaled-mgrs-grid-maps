@@ -1,4 +1,6 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
+import math
+from functools import lru_cache
 import asyncio,base64,io,json,logging,os,tempfile,threading,time
 from contextlib import asynccontextmanager, suppress
 from concurrent.futures import ThreadPoolExecutor
@@ -258,6 +260,65 @@ class View(Sheet):
     zoom:float=Field(1.5,ge=0.5,le=4)
     width:int=Field(900,ge=256,le=900)
     navigation:bool=False
+def navigation_specs(groups):
+    specs = [spec for key in ('forest', 'water') for spec in groups.get(key, [])]
+    specs.extend({**spec, 'include_classes': ['motorway','trunk','primary','secondary','tertiary']}
+                 for spec in groups.get('roads', []) if spec.get('class_field') == 'fclass')
+    specs.extend({**spec, 'class_field': 'fclass', 'include_classes': ['national_capital','city','town','village']}
+                 for spec in groups.get('names', []) if spec.get('layer') == 'gis_osm_places_free')
+    return specs
+
+
+@app.get('/navigation/layout', include_in_schema=False)
+def navigation_layout(settings: str = Query(max_length=4096)):
+    view = parse_settings(View, settings)
+    _, _, w, h, sr, (west, south, east, north), _, _ = geom(view)
+    span = (east - west) * view.zoom
+    level = round(math.log2(span / view.width))
+    metres_per_tile = 512 * 2**level
+    groups = config().get('vector_groups', {})
+    if not groups.get('osm') or not navigation_specs(groups):
+        raise HTTPException(503, 'Local navigation tiles unavailable')
+    return {
+        'zone': sr - 32600, 'level': level, 'width': view.width, 'height': round(view.width * h / w),
+        'x': (west + east - span) / (2 * metres_per_tile),
+        'y': -(south + north + span * h / w) / (2 * metres_per_tile),
+        'tilePixels': metres_per_tile * view.width / span,
+        'credit': config().get('group_attribution', {}).get('osm', '© OpenStreetMap contributors'),
+    }
+
+
+@lru_cache(maxsize=256)
+def navigation_tile(zone, level, x, y, specs_json):
+    from PIL import Image
+    from datasets import draw_vectors
+
+    span = 512 * 2**level
+    bounds = (x * span, -(y + 1) * span, (x + 1) * span, -y * span)
+    g = (0, 0, 225, 225, 32600 + zone, bounds, 512, 512)
+    raster = Image.alpha_composite(Image.new('RGBA', (512, 512), '#f4f3e9'),
+                                   draw_vectors(g, json.loads(specs_json)))
+    output = io.BytesIO()
+    raster.convert('RGB').save(output, 'JPEG', quality=82)
+    return output.getvalue()
+
+
+navigation_slots = threading.BoundedSemaphore(2)
+
+
+@app.get('/navigation/tile/{zone}/{level}/{x}/{y}', include_in_schema=False)
+def navigation_tile_get(zone: int, level: int, x: int, y: int):
+    span = 512 * 2**level if 1 <= level <= 8 else 0
+    if zone not in (34, 35) or not span or not 150_000 - span <= x * span <= 850_000 or not 5_700_000 <= -y * span <= 6_500_000 + span:
+        raise HTTPException(404, 'Tile outside the supported area')
+    specs = navigation_specs(config().get('vector_groups', {}))
+    if not specs:
+        raise HTTPException(503, 'Local navigation tiles unavailable')
+    with navigation_slots:
+        content = navigation_tile(zone, level, x, y, json.dumps(specs, sort_keys=True))
+    return Response(content, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300'})
+
+
 @app.post('/viewport')
 def viewport(s:View,request:Request):
     from PIL import Image,ImageDraw
@@ -276,11 +337,7 @@ def viewport(s:View,request:Request):
         if settings is not s:
             from datasets import draw_vectors
             g=(pw,ph,w,h,sr,bounds,W,H)
-            specs=[spec for key in ('forest','water') for spec in groups.get(key,[])]
-            specs.extend({**spec,'include_classes':['motorway','trunk','primary','secondary','tertiary']}
-                         for spec in groups.get('roads',[]) if spec.get('class_field')=='fclass')
-            specs.extend({**spec,'class_field':'fclass','include_classes':['national_capital','city','town','village']}
-                         for spec in groups.get('names',[]) if spec.get('layer')=='gis_osm_places_free')
+            specs = navigation_specs(groups)
             im=Image.new('RGBA',(W,H),'#f4f3e9')
             im=Image.alpha_composite(im,draw_vectors(g,specs)).convert('RGB')
             cfg=config()

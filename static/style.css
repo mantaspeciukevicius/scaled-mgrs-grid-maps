@@ -147,3 +147,19 @@ button.location-help-close:hover { background: #ffa4ab; }
 @media (prefers-reduced-motion: reduce) {
     #updatepreview.preview-next { animation: none; }
 }
+
+#viewport.tiled-navigation #viewimage {
+    position: absolute;
+    inset: -50% auto auto -50%;
+    width: 200%;
+}
+#navigationcredit {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    padding: 0 0.3em;
+    background: #fffD;
+    color: #222;
+    pointer-events: none;
+}
+#navigationcredit:empty { display: none; }

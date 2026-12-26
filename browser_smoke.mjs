@@ -237,7 +237,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         await ready();
         assert(!el('preview').hidden && pixels(el('preview'))>30,'Print preview has no geographic pixels');
         const originalFetch=window.fetch;
-        window.fetch=(path,...args)=>String(path).startsWith('/map-render/start/viewport/')
+        window.fetch=(path,...args)=>(String(path).startsWith('/navigation/layout') || String(path).startsWith('/map-render/start/viewport/'))
             ?Promise.resolve(new Response('Blocked',{status:403,statusText:'Blocked'}))
             :originalFetch(path,...args);
         el('viewrefresh').click();
@@ -254,7 +254,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         viewport.dispatchEvent(new PointerEvent('pointerup',{clientX:125,clientY:110,pointerId:1,pointerType:'touch'}));
         await ready();
         assert(Number(el('lon').value)<oldLon && pixels(el('viewimage'))>30,'Mobile drag did not update the rendered map');
-        window.fetch=(path,options)=>String(path).startsWith('/map-render/start/viewport/')
+        window.fetch=(path,options)=>(String(path).startsWith('/navigation/layout') || String(path).startsWith('/map-render/start/viewport/'))
             ?new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}))
             :originalFetch(path,options);
         el('sourcechecks').open=true;
@@ -371,15 +371,15 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     target.dispatchEvent(new PointerEvent('pointerup',{clientX:225,clientY:110}));
     await ready();
     assert(Number(el('lon').value)<previousLon,'Drag did not update longitude');
-    assert(requests.includes('/map-render/start/viewport') && !requests.includes('/map-render/start/preview'),'Panning regenerated the print preview');
+    assert(requests.includes('/navigation/layout') && !requests.includes('/map-render/start/preview'),'Panning regenerated the print preview');
     assert(el('preview').hidden,'The previous sheet is still shown after moving the print centre');
     const beforeWheel=viewLast.zoom;
     requests.length=0;
     target.focus();
     for(let i=0;i<3;i++)target.dispatchEvent(new WheelEvent('wheel',{deltaY:-90,cancelable:true}));
-    for(let i=0;i<60&&!requests.includes('/map-render/start/viewport');i++)await new Promise(resolve=>setTimeout(resolve,25));
+    for(let i=0;i<60&&!requests.includes('/navigation/layout');i++)await new Promise(resolve=>setTimeout(resolve,25));
     await ready();
-    assert(requests.filter(path=>path==='/map-render/start/viewport').length===1,'Wheel gesture did not coalesce into one viewport render');
+    assert(requests.filter(path=>path==='/navigation/layout').length===1,'Wheel gesture did not coalesce into one viewport render');
     assert(viewLast.zoom!==beforeWheel && el('scale').value===scale,'Wheel zoom changed the print scale');
     const beforeKey=Number(el('lat').value);
     target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',cancelable:true}));
