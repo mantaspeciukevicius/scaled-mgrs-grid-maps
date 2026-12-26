@@ -7,7 +7,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.lib.colors import Color, black, white
-from mgrs_lt import encode, zone_for_lon
+from mgrs_lt import format_centre, zone_for_lon
 from north_reference import draw_north_reference
 BASE='https://www.geoportal.lt/arcgis/rest/services/NZT/'
 SERVICES={'aerial2':'ORT2LT','aerial':'ORT10LT_2024_2026','topo':'TOP50LKS','detail':'GRPK'}
@@ -91,8 +91,7 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
     year=source_year or ('2024–2026' if service in ('aerial','hybrid') else None)
     edition=f' | Map year: {year}' if image and year else ''
     footer_width=(w-77 if image else w)*mm
-    centre=encode(lat,lon,precision=4)
-    centre_mgrs=f'{centre[:3]} {centre[3:5]} {centre[5:9]} {centre[9:]}'
+    centre_mgrs=format_centre(lat,lon)
     details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {centre_mgrs} | Grid north up{edition}'
     lines=simpleSplit(details,'Helvetica',8,footer_width)
     for i,line in enumerate(lines):

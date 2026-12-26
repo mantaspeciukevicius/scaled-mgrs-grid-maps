@@ -243,7 +243,7 @@ async function preview(p=payload()) {
     clearExportLinks();
     preparePrintDrag(s);
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
-    $('coords').textContent=`${s.center_mgrs} | EPSG:${s.epsg}`;
+    $('coords').textContent=s.center_mgrs_10m;
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
 $('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();showCentre(p.lat,p.lon);clearPrintImage();last=null;$('summary').textContent='Location changed. Update preview for this area.';});
@@ -481,7 +481,26 @@ printCanvas.onpointerup=e=>{
 };
 const healthReady=request('/health').then(r=>r.json()).then(h=>{$('health').textContent=`v${h.version} | ${h.remote_enabled?'Remote enabled':'Local only'}`;for(const o of $('mode').options){if(['aerial','topo','detail','hybrid'].includes(o.value)&&!h.remote_enabled)o.disabled=true;if(['local','hybrid'].includes(o.value)&&!h.local_configured)o.disabled=true;}});
 
-const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{baseCatalog=c.bases;for(const b of c.bases){const o=new Option(({blank:'Blank',aerial:'ORT10LT',aerial2:'ORT2LT',topo:'TOP50LKS',detail:'GRPK (Geoportal)',osm:'OpenStreetMap',grpk_local:'GRPK (local)'})[b.id],b.id);o.disabled=!b.available;$('base').add(o);}for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}if(c.bases.some(b=>b.id==='osm'&&b.available))$('base').value='osm';});
+const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{
+    baseCatalog=c.bases;
+    const sourceOrder=['topo','aerial','aerial2','detail','grpk_local','osm','blank'];
+    for(const id of sourceOrder){
+        const source=baseCatalog.find(item=>item.id===id);
+        if(!source)continue;
+        const option=new Option(sourceLabels[id],id);
+        option.disabled=!source.available;
+        $('base').add(option);
+    }
+    const available=id=>baseCatalog.some(source=>source.id===id&&source.available);
+    if(available('topo')){
+        $('base').value='topo';
+        $('style').value='topographic';
+    }else if(available('osm')){
+        $('base').value='osm';
+        $('style').value='street';
+    }
+    for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}
+});
 
 const presetKey='map-print-studio-presets-v12';
 function saved(){try{return JSON.parse(localStorage.getItem(presetKey)||'{}');}catch{return {};}}
@@ -521,7 +540,7 @@ async function workspace(p=payload()) {
     viewImage.style.transform='';
     viewLast={p,zoom};
     setPrintRectangle(zoom);
-    $('viewstatus').textContent=`${sourceLabels[p.base||p.mode]} · View extent ${zoom.toFixed(2)} × print area`;
+    $('viewstatus').textContent='';
 }
 
 function resetViewTransform() {
@@ -697,7 +716,7 @@ const startupReady=startup?paint(viewImage,new Blob(
     viewLast={p,zoom:viewZoom};
     $('printrect').hidden=false;
     setPrintRectangle(viewZoom);
-    $('viewstatus').textContent='OpenStreetMap · View extent 2.00 × print area';
+    $('viewstatus').textContent='';
     $('summary').textContent='Select Update preview to render the print sheet.';
 }).catch(()=>{
     console.warn('Map Print Studio: startup image could not be decoded');
@@ -717,6 +736,7 @@ function updateStyles(){
 
 Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
     updateStyles();
+    if($('style').value)$('previewprompt').textContent='Select Update preview to see your print sheet.';
     return task(async()=>{
         if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(navigationSettings(payload()))){
             await workspace();

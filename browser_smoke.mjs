@@ -145,7 +145,14 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         'Map workflow controls are in the wrong step');
     assert(el('base').required&&el('style').required,'Map source and print style must be required');
     assert(getComputedStyle(document.documentElement).colorScheme==='dark','Dark mode is not active');
-    assert(el('printpanel').hidden && el('style').value==='','Print preview appeared before style selection');
+    assert(el('printpanel').hidden,'Print preview appeared before a render was requested');
+    const providers=[...el('base').options].filter(option=>option.value&&option.value!=='legacy');
+    assert(providers[0].value==='topo','TOP50LKS is not at the top of the source list');
+    if(!providers[0].disabled){
+        assert(el('base').value==='topo'&&el('style').value==='topographic','Topographic defaults were not selected');
+    }
+    assert(document.querySelectorAll('.required-mark').length===2,'Required field marks are missing');
+    assert(!el('viewstatus').textContent,'Navigation status is visible while idle');
     assert(!el('overlays').closest('details').open,'Custom overlays should start collapsed');
     const pixels=(element)=>{
         const data=element.getContext('2d').getImageData(0,0,element.width,element.height).data;
@@ -155,7 +162,6 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     };
     assert(!el('viewimage').hidden && pixels(el('viewimage'))>30,'Startup map has no geographic pixels');
     if (${restricted}) {
-        assert(el('viewstatus').textContent.includes('OpenStreetMap'),'Startup map has no source label');
         if (${allSources}) {
             el('sourcechecks').open=true;
             const sourceNames=['Blank','OpenStreetMap','GRPK (local)','ORT10LT','ORT2LT','TOP50LKS','GRPK (Geoportal)'];
@@ -214,6 +220,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         proof.dispatchEvent(new PointerEvent('pointercancel',pointer));
         assert(el('previewdrag').hidden,'Cancelling a drag did not restore the sheet');
         assert(el('mode').hidden&&el('mode').getBoundingClientRect().width===0,'Legacy map mode is visible');
+        assert(/^[0-9]{2}[UV] [A-Z]{2} [0-9]{4} [0-9]{4}$/.test(el('coords').textContent),
+            'Preview centre does not use a spaced 10 m MGRS reference');
         assert(el('fullimage').hidden&&el('download').hidden&&el('directpdf').hidden,'Export links appeared before preparation');
         const image=await fetch(el('directpreview').href);
         assert(image.ok && image.headers.get('content-type').includes('image/jpeg'),'Direct preview image failed');
@@ -279,7 +287,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         assert(Math.abs(Number(el('lat').value)-55.27)<.03,'Town choice did not move the map');
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
     }
-    assert(el('base').value==='osm','OSM is the active base');
+    el('base').value='osm';
     el('style').value='street';
     el('settings').requestSubmit();
     await ready();
@@ -291,6 +299,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         }
         el('lat').value='55.265';
         el('lon').value='25.775';
+        el('base').value='aerial';
+        el('base').dispatchEvent(new Event('change'));
         el('style').value='hybrid';
         el('style').dispatchEvent(new Event('change'));
         await ready();
@@ -309,17 +319,18 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
             assert(control && !control.disabled,layer+' is unavailable');
         }
         el('base').value='grpk_local';
+        el('style').value='custom';
         el('lat').value='55.265';
         el('lon').value='25.775';
         el('settings').requestSubmit();
         await ready();
         return 'PASS local GRPK base preview and availability of wetlands, forest boundaries and forest rides';
     }
-    const before = el('viewstatus').textContent;
+    const before = viewLast.zoom;
     const scale=el('scale').value;
     el('zoomin').click();
     await ready();
-    assert(el('viewstatus').textContent!==before && el('scale').value===scale,'Navigation changed print scale');
+    assert(viewLast.zoom!==before && el('scale').value===scale,'Navigation changed print scale');
     el('mgrs').value='35ULA8910661342';
     el('search').click();
     await ready();
@@ -354,14 +365,14 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     assert(Number(el('lon').value)<previousLon,'Drag did not update longitude');
     assert(requests.includes('/map-render/start/viewport') && !requests.includes('/map-render/start/preview'),'Panning regenerated the print preview');
     assert(el('preview').hidden,'The previous sheet is still shown after moving the print centre');
-    const beforeWheel=el('viewstatus').textContent;
+    const beforeWheel=viewLast.zoom;
     requests.length=0;
     target.focus();
     for(let i=0;i<3;i++)target.dispatchEvent(new WheelEvent('wheel',{deltaY:-90,cancelable:true}));
     for(let i=0;i<60&&!requests.includes('/map-render/start/viewport');i++)await new Promise(resolve=>setTimeout(resolve,25));
     await ready();
     assert(requests.filter(path=>path==='/map-render/start/viewport').length===1,'Wheel gesture did not coalesce into one viewport render');
-    assert(el('viewstatus').textContent!==beforeWheel && el('scale').value===scale,'Wheel zoom changed the print scale');
+    assert(viewLast.zoom!==beforeWheel && el('scale').value===scale,'Wheel zoom changed the print scale');
     const beforeKey=Number(el('lat').value);
     target.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',cancelable:true}));
     await ready();

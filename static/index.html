@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Map Print Studio</title>
-  <link rel="stylesheet" href="/static/style.css?v=ready-files-v21">
-  <script defer src="/static/app.js?v=ready-files-v21"></script>
+  <link rel="stylesheet" href="/static/style.css?v=topographic-default-v22">
+  <script defer src="/static/app.js?v=topographic-default-v22"></script>
 </head>
 <body>
   <header class="site-header"><h1>Map Print Studio</h1><span id="health">Connecting…</span></header>
@@ -13,9 +13,9 @@
     <form id="settings">
       <section class="step" aria-labelledby="area-heading">
         <h2 id="area-heading"><span class="step-number">1</span> Choose your area</h2>
-        <p class="step-intro">Find a town or paste coordinates, a Plus Code or an MGRS reference. You can also drag the map.</p>
+        <p class="step-intro">Find a town or paste coordinates, a Plus Code (from Google Maps) or an MGRS reference. You can also drag the map.</p>
         <div class="area-controls">
-          <div class="location-search"><label>Find a location<input id="pluscode" type="text" maxlength="180" autocomplete="off" spellcheck="false" placeholder="Town, Plus Code, MGRS, or coordinates" aria-describedby="plushelp"></label><button type="button" id="searchplus">Find location</button></div><p id="plushelp" class="hint">A short Plus Code uses the current centre unless you include a town.</p><div id="placematches" hidden aria-label="Matching places"></div>
+          <div class="location-search"><label>Find a location<input id="pluscode" type="text" maxlength="180" autocomplete="off" spellcheck="false" placeholder="Town, Plus Code, MGRS, or coordinates"></label><button type="button" id="searchplus">Find location</button></div><div id="placematches" hidden aria-label="Matching places"></div>
           <p id="locationstatus" role="status" data-coordinates="54.68720, 25.27970">Print centre: Vilnius (54.68720, 25.27970)</p>
           <details><summary>Latitude, longitude and MGRS controls</summary><label>Latitude<input id="lat" type="number" step="any" value="54.6872" required></label><label>Longitude<input id="lon" type="number" step="any" value="25.2797" required></label><label>MGRS search<input id="mgrs" placeholder="35U LA …"></label><button type="button" id="search">Locate MGRS</button></details>
         </div>
@@ -25,7 +25,7 @@
       <section class="step" aria-labelledby="style-heading">
         <h2 id="style-heading"><span class="step-number">2</span> Choose the map</h2>
         <p class="step-intro">Select both a map source and a print style to generate your preview.</p>
-        <div class="field-grid"><label>Map source<select id="base" required><option value="" disabled selected>Choose a map source</option><option value="legacy" hidden>Saved legacy preset</option></select></label><label>Print style<select id="style" required><option value="">Choose a print style</option><option value="custom">Custom</option><option value="topographic">Topographic</option><option value="street">Street map</option><option value="forest">Forest navigation</option><option value="orienteering">Orienteering</option><option value="aerial">Aerial</option><option value="hybrid">Aerial + labels</option></select></label></div>
+        <div class="field-grid"><label><span>Map source <span class="required-mark" aria-hidden="true">*</span></span><select id="base" required><option value="" disabled selected>Choose a map source</option><option value="legacy" hidden>Saved legacy preset</option></select></label><label><span>Print style <span class="required-mark" aria-hidden="true">*</span></span><select id="style" required><option value="">Choose a print style</option><option value="custom">Custom</option><option value="topographic">Topographic</option><option value="street">Street map</option><option value="forest">Forest navigation</option><option value="orienteering">Orienteering</option><option value="aerial">Aerial</option><option value="hybrid">Aerial + labels</option></select></label></div>
         <div class="advanced"><select id="mode" hidden><option value="calibration">Calibration only</option><option value="local">Local vector map</option><option value="aerial">Aerial</option><option value="topo">Topographic</option><option value="detail">Geographical</option><option value="hybrid">Hybrid</option></select><details><summary>Saved configurations</summary><label>Saved configuration<select id="preset"><option value="">Select saved configuration</option></select></label><button type="button" id="savepreset">Save current configuration</button><button type="button" id="deletepreset">Delete selected configuration</button></details><details><summary>Custom overlays</summary><fieldset id="overlays"><legend>Custom overlays and opacity</legend></fieldset></details></div>
       </section>
       <section class="step" aria-labelledby="print-heading">

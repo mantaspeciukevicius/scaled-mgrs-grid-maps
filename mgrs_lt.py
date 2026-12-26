@@ -26,6 +26,11 @@ def encode(lat,lon,precision=5):
     d=10**(5-precision)
     suffix='' if not precision else f'{floor(e%100000/d):0{precision}d}{floor(n%100000/d):0{precision}d}'
     return f'{zone}{band(lat)}{col}{row}{suffix}'
+def format_centre(lat, lon):
+    reference = encode(lat, lon, precision=4)
+    return f'{reference[:3]} {reference[3:5]} {reference[5:9]} {reference[9:]}'
+
+
 def decode(ref):
     """Return cell center, southwest UTM corner and cell size; boundary cells may straddle bands."""
     m=re.fullmatch(r'(34|35)([UV])([A-HJ-NP-Z])([A-HJ-NP-V])(\d{0,10})', ''.join(ref.upper().split()))

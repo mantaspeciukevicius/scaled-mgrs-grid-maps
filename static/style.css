@@ -75,3 +75,6 @@ fieldset { min-width: 0; border: 1px solid var(--border); }
 #exportprogress progress { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
 #exportstage { color: var(--muted); font-size: .9rem; }
 #download { display: block; padding: 8px 10px; min-height: 42px; border-radius: 6px; text-align: center; text-decoration: none; }
+
+.required-mark { color: #ff828c; }
+.toolbar:has(#viewstatus:empty):has(.cancel-operation[hidden]) { display: none; }
