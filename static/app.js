@@ -304,6 +304,7 @@ $('pluscode').onkeydown=event=>{
     }
 };
 function clearExportLinks() {
+    $('pdfhint').hidden=true;
     for(const id of ['fullimage','directpdf','download']){
         $(id).hidden=true;
         $(id).removeAttribute('href');
@@ -354,7 +355,7 @@ $('preparefiles').onclick=()=>{
                     }
                     $('download').href=$('directpdf').href=`/print-file/${job}/map.pdf`;
                     $('fullimage').href=`/print-file/${job}/map.png`;
-                    for(const id of ['download','directpdf','fullimage'])$(id).hidden=false;
+                    for(const id of ['download','directpdf','fullimage','pdfhint'])$(id).hidden=false;
                     return;
                 }
                 if(result?.stage)$('exportstage').textContent=result.stage+'…';
