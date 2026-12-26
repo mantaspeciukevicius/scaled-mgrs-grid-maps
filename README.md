@@ -12,7 +12,8 @@ Cloudflare may ask you to complete a browser check.
 1. **Choose your area.** Drag the navigation map or search by town name,
    Plus Code, MGRS, or decimal latitude and longitude. Check the displayed
    centre and the red print rectangle.
-2. **Choose the map.** Select both a map source and a compatible print style.
+2. **Choose the map.** Both a map source and a compatible print style are required.
+   The browser starts with TOP50LKS and Topographic when the source is available.
    Custom overlays and saved configurations are available in this step.
 3. **Preview and download.** Choose paper, orientation, and scale. The browser
    defaults to 1:50,000. Drag the preview to fine-tune the centre, then select

@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from render import geometry,mosaic,pdf,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
 from compose_map import compose
-from mgrs_lt import encode,decode
+from mgrs_lt import encode,decode,format_centre
 from plus_codes import decode_plus_code
 from place_search import load_places, search_places
 app=FastAPI(title='Map Print Studio',version='0.17.0')
@@ -90,7 +90,7 @@ def dec(s:Reference):
 @app.post('/sheet')
 def sheet(s:Sheet):
     pw,ph,w,h,sr,b,W,H=geom(s)
-    return dict(paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon))
+    return dict(paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon),center_mgrs_10m=format_centre(s.lat,s.lon))
 @app.get('/sources')
 def sources():
     cfg=config()
