@@ -15,8 +15,8 @@
   <meta property="og:image:height" content="849">
   <meta property="og:image:alt" content="A printable map of Lithuania with a 1 km MGRS grid and labelled map edges.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/static/style.css?v=tap-dismiss-v33">
-  <script defer src="/static/app.js?v=tap-dismiss-v33"></script>
+  <link rel="stylesheet" href="/static/style.css?v=preview-first-v34">
+  <script defer src="/static/app.js?v=preview-first-v34"></script>
 </head>
 <body>
   <header class="site-header"><h1>MGRS Maps LT generator</h1><span id="health">Connecting…</span></header>
@@ -47,14 +47,14 @@
         <div class="print-layout">
           <div class="print-settings">
             <div class="field-grid"><label>Paper<select id="paper"><option>A4</option><option>A3</option></select></label><label>Orientation<select id="orientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label><label>Scale<select id="scale"><option value="25000">1:25,000</option><option value="50000" selected>1:50,000</option></select></label><div class="contour-row"><label class="check"><input type="checkbox" id="contours"> Elevation contours</label><label id="contour-interval" hidden>Elevation contour interval (m)<select id="interval"><option>5</option><option selected>10</option><option>20</option></select></label></div><label class="check"><input type="checkbox" id="grid" checked> 1 km MGRS grid</label></div>
-            <button type="submit">1. Update preview</button>
+            <button type="submit" id="updatepreview" aria-describedby="previewprompt">1. Generate preview</button>
+            <p id="previewprompt" class="hint" hidden></p>
             <p id="status" role="status" aria-live="polite"></p>
           </div>
           <div>
-            <p id="previewprompt" class="hint">Choose a source and style above to see your print preview here.</p>
             <div id="printpanel" hidden><div class="toolbar"><strong>Print preview</strong><span id="summary"></span></div><div class="preview-links"><a id="directpreview" target="_blank" rel="noopener" hidden>Open preview image</a><a id="fullimage" target="_blank" rel="noopener" hidden>Open full-size PNG</a></div><div id="stage"><div id="printsurface"><canvas id="preview" role="img" aria-label="Printable map preview" hidden></canvas><canvas id="previewdrag" aria-hidden="true" hidden></canvas></div></div><p class="hint">Drag the map to fine-tune the print area if needed.</p><p id="coords"></p></div>
             <div class="download-actions">
-              <button type="button" id="preparefiles">2. Prepare PDF and PNG</button>
+              <button type="button" id="preparefiles" hidden>2. Prepare PDF and PNG</button>
               <div id="exportprogress" role="status" hidden>
                 <progress aria-label="Preparing print files"></progress>
                 <span id="exportstage" class="loading-dots"></span>

@@ -130,9 +130,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     const assert = (ok,msg) => {if(!ok) throw Error(msg)};
     const ready = async () => {
         for(let i=0;i<1800;i++){
-            if(el('status').textContent==='Ready' && (!el('viewimage').hidden && el('viewimage').width))return;
-            if(el('status').textContent && !['Ready','Working…'].includes(el('status').textContent) && !el('status').textContent.startsWith('Receiving '))
-                throw Error(el('status').textContent);
+            if(!busy && el('status').textContent)throw Error(el('status').textContent);
+            if(!busy && baseCatalog.length && !el('viewimage').hidden && el('viewimage').width)return;
             await new Promise(resolve=>setTimeout(resolve,150));
         }
         throw Error('UI did not become ready');
@@ -146,6 +145,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     assert(el('base').required&&el('style').required,'Map source and print style must be required');
     assert(getComputedStyle(document.documentElement).colorScheme==='dark','Dark mode is not active');
     assert(el('printpanel').hidden,'Print preview appeared before a render was requested');
+    assert(el('updatepreview').classList.contains('preview-next') && el('preparefiles').hidden,
+        'The preview button should guide users before exports are available');
     const providers=[...el('base').options].filter(option=>option.value&&option.value!=='legacy');
     assert(providers[0].value==='topo','TOP50LKS is not at the top of the source list');
     if(!providers[0].disabled){
@@ -201,7 +202,9 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         window.fetch=(path,...args)=>String(path).startsWith('/sheet?')
             ?Promise.resolve(new Response('Blocked',{status:403}))
             :fetchWithNoSheet(path,...args);
-        el('style').dispatchEvent(new Event('change'));
+        el('style').dispatchEvent(new Event('change',{bubbles:true}));
+        assert(el('printpanel').hidden && el('preparefiles').hidden,'Selecting a style started a render');
+        el('settings').requestSubmit();
         await ready();
         assert(!el('preview').hidden && el('summary').textContent.includes('20 mm grid'),'TOP50LKS preview failed with /sheet blocked');
         assert(el('preview').getBoundingClientRect().height>0 && pixels(el('preview'))>30,
@@ -229,7 +232,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         el('base').value='osm';
         el('base').dispatchEvent(new Event('change'));
         el('style').value='street';
-        el('style').dispatchEvent(new Event('change'));
+        el('style').dispatchEvent(new Event('change',{bubbles:true}));
+        el('settings').requestSubmit();
         await ready();
         assert(!el('preview').hidden && pixels(el('preview'))>30,'Print preview has no geographic pixels');
         const originalFetch=window.fetch;
@@ -261,6 +265,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         for(let i=0;i<60&&el('checksources').disabled;i++)await new Promise(resolve=>setTimeout(resolve,50));
         assert(!el('checksources').disabled && el('sourcecheckstatus').textContent.startsWith('Stopped.'),'Stopping did not unlock the map checks');
         window.fetch=originalFetch;
+        el('settings').requestSubmit();
+        await ready();
         el('preparefiles').click();
         assert(!el('exportprogress').hidden&&el('download').hidden&&el('directpdf').hidden&&el('fullimage').hidden,
             'Pending exports exposed a link or skipped loading feedback');
@@ -302,7 +308,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         el('base').value='aerial';
         el('base').dispatchEvent(new Event('change'));
         el('style').value='hybrid';
-        el('style').dispatchEvent(new Event('change'));
+        el('style').dispatchEvent(new Event('change',{bubbles:true}));
+        el('settings').requestSubmit();
         await ready();
         assert(el('base').value==='aerial','Hybrid preset did not select ORT10LT');
         for(const id of ['roads','tracks','names']){
@@ -336,7 +343,8 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     await ready();
     assert(Math.abs(Number(el('lat').value)-54.6872)<.0001,'MGRS search mismatch');
     el('style').value='forest';
-    el('style').dispatchEvent(new Event('change'));
+    el('style').dispatchEvent(new Event('change',{bubbles:true}));
+    el('settings').requestSubmit();
     await ready();
     const contour = document.querySelector('#overlays input[value=contours]');
     assert(contour.checked,'Forest preset did not toggle contours');
