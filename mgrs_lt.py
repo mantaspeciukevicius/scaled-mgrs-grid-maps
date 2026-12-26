@@ -1,6 +1,6 @@
 """MGRS conversion restricted to Lithuania's UTM zones and latitude bands."""
 import re
-from math import floor
+from math import ceil, floor
 from functools import lru_cache
 from pyproj import Transformer
 COLS=('ABCDEFGH','JKLMNPQR','STUVWXYZ')
@@ -26,6 +26,30 @@ def encode(lat,lon,precision=5):
     d=10**(5-precision)
     suffix='' if not precision else f'{floor(e%100000/d):0{precision}d}{floor(n%100000/d):0{precision}d}'
     return f'{zone}{band(lat)}{col}{row}{suffix}'
+def squares_on_sheet(zone, bounds):
+    """Return rows north to south, with every latitude-band code in each square."""
+    west, south, east, north = bounds
+    size = 100_000
+    inverse = transform(zone, True)
+    columns = range(floor(west / size), ceil(east / size))
+    rows = []
+    for row in reversed(range(floor(south / size), ceil(north / size))):
+        bottom, top = max(south, row*size), min(north, (row+1)*size)
+        cells = []
+        for column in columns:
+            left, right = max(west, column*size), min(east, (column+1)*size)
+            # Within a UTM zone, latitude along a fixed northing is monotonic
+            # on either side of the central meridian.
+            samples = (left, min(right, max(left, 500_000)), right)
+            low = min(inverse.transform(x, bottom)[1] for x in samples)
+            high = max(inverse.transform(x, top)[1] for x in samples)
+            letters = COLS[(zone-1)%3][column-1] + ROWS[(row+(5 if zone%2==0 else 0))%20]
+            bands = (['V'] if high>56 else []) + (['U'] if low<56 else [])
+            cells.append(tuple(f'{zone}{letter}{letters}' for letter in bands))
+        rows.append(cells)
+    return rows
+
+
 def format_centre(lat, lon):
     reference = encode(lat, lon, precision=4)
     return f'{reference[:3]} {reference[3:5]} {reference[5:9]} {reference[9:]}'
