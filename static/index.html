@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MGRS Maps LT generator</title>
-  <link rel="stylesheet" href="/static/style.css?v=mint-png-v31">
-  <script defer src="/static/app.js?v=live-converter-v30"></script>
+  <link rel="stylesheet" href="/static/style.css?v=loading-dots-v32">
+  <script defer src="/static/app.js?v=loading-dots-v32"></script>
 </head>
 <body>
   <header class="site-header"><h1>MGRS Maps LT generator</h1><span id="health">Connecting…</span></header>
@@ -48,7 +48,7 @@
               <button type="button" id="preparefiles">2. Prepare PDF and PNG</button>
               <div id="exportprogress" role="status" hidden>
                 <progress aria-label="Preparing print files"></progress>
-                <span id="exportstage"></span>
+                <span id="exportstage" class="loading-dots"></span>
                 <button type="button" id="stopexport" class="cancel-operation">Stop waiting</button>
               </div>
               <a id="download" download="map.pdf" hidden>Download PDF</a>
