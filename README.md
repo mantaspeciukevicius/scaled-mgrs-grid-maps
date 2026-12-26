@@ -108,6 +108,15 @@ for the approved services. Set `ALLOW_REMOTE=1` in `.env` and restart the
 service. Consult [DATA_SOURCES.md](DATA_SOURCES.md) for reuse and attribution
 details. The repository defaults leave the remote allowlist empty.
 
+## Generated file retention
+
+The renderer keeps finished previews and navigation images in memory for up
+to three minutes and print exports for up to 15 minutes. A background sweep
+removes expired results within 30 seconds. Temporary render files are removed
+when the render finishes. The app asks the server to discard its results when
+the tab closes or leaves the page. If the browser cannot deliver that request,
+expiry still applies. Files saved to your device are yours to keep.
+
 ## Verify and troubleshoot
 
 ```bash

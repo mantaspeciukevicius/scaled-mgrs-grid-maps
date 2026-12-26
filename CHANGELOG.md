@@ -117,3 +117,5 @@
 - Number the preview and export actions, match their colors and style the ready PNG link as a compact button.
 
 - Show the elevation contour interval only when contours are selected, and show known edition or extract years in the map source menu.
+
+- Sweep expired render jobs in the background and request early cleanup when the map tab closes or leaves the page.
