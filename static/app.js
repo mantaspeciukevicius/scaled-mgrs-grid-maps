@@ -265,7 +265,6 @@ async function preview(p=payload()) {
     $('coords').textContent=s.center_mgrs_10m;
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
-$('search').onclick=()=>task(async()=>{const p=await (await request('/coordinates/decode',{mgrs:$('mgrs').value})).json();$('lat').value=p.lat;$('lon').value=p.lon;await workspace();showCentre(p.lat,p.lon);clearPrintImage();last=null;$('summary').textContent='Location changed. Update preview for this area.';});
 function showCentre(lat,lon,name) {
     const coordinates=`${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}`;
     if(!name&&$('locationstatus').dataset.coordinates===coordinates)return;
@@ -285,16 +284,62 @@ async function selectLocation(result) {
     $('summary').textContent=`${result.code?'Plus Code '+result.code:result.name||'Location found'}. Update the print preview for this area.`;
 }
 
+const coordinatePair=/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/;
+const mgrsInput=/^\d{1,2}\s*[A-Z]\s*[A-Z]{2}[\d\s]*$/i;
+let conversionTimer,conversionRequest;
+
+function updateConverter(input,output,direction){
+    clearTimeout(conversionTimer);
+    conversionRequest?.abort();
+    output.value='';
+    const status=$('converter-status');
+    status.hidden=true;
+    const value=input.value.trim();
+    if(!value)return;
+    const coordinate=direction==='encode';
+    const match=value.match(coordinate?coordinatePair:mgrsInput);
+    if(!match||(!coordinate&&value.replace(/\s/g,'').length%2===0))return;
+    const settings=coordinate
+        ?{lat:Number(match[1]),lon:Number(match[2]),precision:4}
+        :{mgrs:value};
+    conversionTimer=setTimeout(async()=>{
+        const controller=new AbortController();
+        conversionRequest=controller;
+        try{
+            const response=await fetch(requestUrl(`/coordinates/${direction}`,settings),
+                {signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
+            const data=await response.json();
+            if(controller.signal.aborted)return;
+            if(!response.ok){
+                throw Error(typeof data.detail==='string'?data.detail:'Enter a location within the supported Lithuanian map area.');
+            }
+            output.value=coordinate
+                ?`${data.mgrs.slice(0,3)} ${data.mgrs.slice(3,5)} ${data.mgrs.slice(5,9)} ${data.mgrs.slice(9)}`
+                :`${data.lat.toFixed(5)}, ${data.lon.toFixed(5)}`;
+        }catch(error){
+            if(controller.signal.aborted)return;
+            status.textContent=error instanceof SyntaxError||error.name==='TimeoutError'
+                ?'Coordinate conversion is unavailable. Try again.'
+                :error.message;
+            status.hidden=false;
+        }
+    },300);
+}
+
+const convertMgrs=$('convert-mgrs'),convertCoordinates=$('convert-coordinates');
+convertMgrs.oninput=()=>updateConverter(convertMgrs,convertCoordinates,'decode');
+convertCoordinates.oninput=()=>updateConverter(convertCoordinates,convertMgrs,'encode');
+
 async function locatePlusCode() {
     const {lat,lon}=payload();
     const text=$('pluscode').value.trim();
     const matches=$('placematches');
     matches.hidden=true;
     matches.replaceChildren();
-    const pair=text.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+    const pair=text.match(coordinatePair);
     if(pair)return selectLocation({lat:Number(pair[1]),lon:Number(pair[2])});
     if(text.includes('+'))return selectLocation(await (await request('/coordinates/plus-code',{text,lat,lon})).json());
-    if(/^\d{1,2}\s*[A-Z]\s*[A-Z]{2}[\d\s]*$/i.test(text)){
+    if(mgrsInput.test(text)){
         return selectLocation(await (await request('/coordinates/decode',{mgrs:text})).json());
     }
     if(text.length<2)throw Error('Enter at least two characters to find a town.');

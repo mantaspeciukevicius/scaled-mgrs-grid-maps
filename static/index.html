@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MGRS Maps LT generator</title>
-  <link rel="stylesheet" href="/static/style.css?v=location-help-v29">
-  <script defer src="/static/app.js?v=location-help-v29"></script>
+  <link rel="stylesheet" href="/static/style.css?v=live-converter-v30">
+  <script defer src="/static/app.js?v=live-converter-v30"></script>
 </head>
 <body>
   <header class="site-header"><h1>MGRS Maps LT generator</h1><span id="health">Connecting…</span></header>
@@ -20,7 +20,8 @@
               <div class="location-label"><label for="pluscode">Find a location</label><button type="button" id="location-help-open" aria-label="Where to find coordinates and Plus Codes in Google Maps" aria-haspopup="dialog">?</button></div>
               <input id="pluscode" type="text" maxlength="180" autocomplete="off" spellcheck="false" placeholder="Town, Plus Code, MGRS, or coordinates"></div><button type="button" id="searchplus">Find location</button></div><div id="placematches" hidden aria-label="Matching places"></div>
           <p id="locationstatus" role="status" data-coordinates="54.68720, 25.27970">Print centre: Vilnius (54.68720, 25.27970)</p>
-          <details><summary>Latitude, longitude and MGRS controls</summary><label>Latitude<input id="lat" type="number" step="any" value="54.6872" required></label><label>Longitude<input id="lon" type="number" step="any" value="25.2797" required></label><label>MGRS search<input id="mgrs" placeholder="35U LA …"></label><button type="button" id="search">Locate MGRS</button></details>
+          <input id="lat" type="number" step="any" value="54.6872" required hidden>
+          <input id="lon" type="number" step="any" value="25.2797" required hidden>
         </div>
         <div class="toolbar"><span id="viewstatus" role="status"></span><button type="button" class="cancel-operation" hidden>Stop waiting</button></div><div class="viewtools"><button type="button" id="zoomin">Zoom in</button><button type="button" id="zoomout">Zoom out</button><button type="button" id="viewrefresh">Refresh map</button></div><div id="viewport" tabindex="0" role="region" aria-label="Map navigation" aria-describedby="viewhelp"><canvas id="viewimage" hidden role="img" aria-label="Navigation map"></canvas><div id="printrect" hidden></div></div>
         <p id="viewhelp" class="hint">The red rectangle marks the print area. Use the arrow keys to move it, or + and − to zoom.</p>
@@ -58,6 +59,12 @@
         </div>
       </section>
     </form>
+    <section class="step coordinate-converter" aria-labelledby="converter-heading">
+      <h2 id="converter-heading">Coordinate converter</h2>
+      <label>MGRS<input id="convert-mgrs" type="text" placeholder="35U LA 8910 6134" maxlength="32" autocomplete="off" spellcheck="false"></label>
+      <label>Latitude, longitude<input id="convert-coordinates" type="text" placeholder="54.68720, 25.27970" maxlength="64" autocomplete="off" spellcheck="false"></label>
+      <p id="converter-status" class="hint" role="status" hidden></p>
+    </section>
   </main>
   <dialog id="location-help" aria-labelledby="location-help-title">
   <div class="location-help-header">

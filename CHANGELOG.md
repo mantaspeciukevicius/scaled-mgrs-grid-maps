@@ -127,3 +127,5 @@
 - Keep the red print frame proportional to the navigation view and redraw the map extent when paper, orientation or scale changes.
 
 - Add an annotated Google Maps location-help dialog and a link to the project below the map sources.
+
+- Replace expanded coordinate controls with a live two-way MGRS converter below the print workflow.
