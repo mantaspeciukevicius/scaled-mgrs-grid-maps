@@ -23,13 +23,19 @@ from magnetic_model import refresh_magnetic_model
 
 
 async def refresh_magnetic_models():
+    retry_delays = (30, 120, 600, 3600)
+    failures = 0
     while True:
         try:
             model = await asyncio.to_thread(refresh_magnetic_model)
             logger.info('NOAA magnetic model ready: %s', model)
+            failures = 0
+            delay = 24 * 60 * 60
         except Exception as error:
-            logger.warning('NOAA magnetic model refresh failed: %s', error)
-        await asyncio.sleep(24 * 60 * 60)
+            delay = retry_delays[min(failures, len(retry_delays) - 1)]
+            failures += 1
+            logger.warning('NOAA magnetic model refresh failed (retry in %ss): %s', delay, error)
+        await asyncio.sleep(delay)
 
 
 async def reap_render_jobs():

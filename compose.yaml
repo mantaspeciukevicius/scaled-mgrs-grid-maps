@@ -12,8 +12,18 @@ services:
       ALLOW_REMOTE: "${ALLOW_REMOTE:-0}"
     volumes:
       - error-logs:/var/log/map-studio
-      - ${MAP_CONFIG_FILE:-./config.json}:/config/config.json:ro
-      - ${MAP_DATA:-./data}:/data:ro
+      - type: bind
+        source: ${MAP_CONFIG_FILE:-./config.json}
+        target: /config/config.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MAP_DATA:-./data}
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
     read_only: true
     tmpfs:
       - /tmp:size=512m,mode=1777

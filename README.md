@@ -155,3 +155,14 @@ that cross a UTM zone boundary.
 
 See [Release verification](RELEASE_VERIFICATION.md) for LarkBox timings and
 [CHANGELOG.md](CHANGELOG.md) for the development history.
+
+### LAN publishing on LarkBox
+
+Keep the base Compose port on loopback for the Cloudflare tunnel. For direct
+LAN access, set `MAP_LAN_BIND` to the host's reserved DHCP address and install
+`compose.lan.yaml` as `compose.override.yaml` after reviewing any existing
+override. This keeps both original Docker bindings and avoids publishing on
+every interface. On LarkBox, the homelab recovery timer waits for the configured
+address before repairing the service. It verifies both published endpoints
+because the in-container health check cannot detect missing host mappings.
+The container uses its bundled magnetic model while NOAA refresh retries.

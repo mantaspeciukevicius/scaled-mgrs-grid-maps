@@ -54,3 +54,33 @@ def test_pdf_shows_declination_date_and_model(monkeypatch, tmp_path):
     pdf(path, g, 50000, 54.6872, 25.2797, 'topo', Image.new('RGB', (32, 32)))
     with pymupdf.open(path) as document:
         assert 'Decl. date 2027-04-05 | WMM-2025' in document[0].get_text()
+
+
+def test_refresh_loop_retries_then_returns_to_daily_schedule(monkeypatch):
+    import asyncio
+    import api
+
+    delays = []
+    outcomes = iter((OSError("temporary DNS failure"), OSError("still offline"), "WMM-2025"))
+
+    async def refresh_in_thread(_):
+        result = next(outcomes)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    class Finished(Exception):
+        pass
+
+    async def sleep(delay):
+        delays.append(delay)
+        if len(delays) == 3:
+            raise Finished
+
+    monkeypatch.setattr(api.asyncio, "to_thread", refresh_in_thread)
+    monkeypatch.setattr(api.asyncio, "sleep", sleep)
+    try:
+        asyncio.run(api.refresh_magnetic_models())
+    except Finished:
+        pass
+    assert delays == [30, 120, 86400]

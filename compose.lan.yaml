@@ -1,0 +1,7 @@
+services:
+  maps:
+    ports:
+      - target: 8000
+        published: "${MAP_PORT:-8769}"
+        host_ip: "${MAP_LAN_BIND:?Set MAP_LAN_BIND to the reserved LAN address}"
+        protocol: tcp
