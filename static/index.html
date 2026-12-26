@@ -15,8 +15,8 @@
   <meta property="og:image:height" content="849">
   <meta property="og:image:alt" content="A printable map of Lithuania with a 1 km MGRS grid and labelled map edges.">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="/static/style.css?v=navigation-tiles-v35">
-  <script defer src="/static/app.js?v=render-queues-v36"></script>
+  <link rel="stylesheet" href="/static/style.css?v=mobile-controls-v37">
+  <script defer src="/static/app.js?v=mobile-controls-v37"></script>
 </head>
 <body>
   <header class="site-header"><h1>MGRS Maps LT generator</h1><span id="health">Connecting…</span></header>
@@ -34,8 +34,8 @@
           <input id="lat" type="number" step="any" value="54.6872" required hidden>
           <input id="lon" type="number" step="any" value="25.2797" required hidden>
         </div>
-        <div class="toolbar"><span id="viewstatus" role="status"></span><button type="button" class="cancel-operation" hidden>Stop waiting</button></div><div class="viewtools"><button type="button" id="zoomin">Zoom in</button><button type="button" id="zoomout">Zoom out</button><button type="button" id="viewrefresh">Refresh map</button></div><div id="viewport" tabindex="0" role="region" aria-label="Map navigation" aria-describedby="viewhelp"><canvas id="viewimage" hidden role="img" aria-label="Navigation map"></canvas><div id="printrect" hidden></div><small id="navigationcredit"></small></div>
-        <p id="viewhelp" class="hint">Drag the map to position the red print area.</p>
+        <div class="toolbar"><span id="viewstatus" role="status"></span><button type="button" class="cancel-operation" hidden>Stop waiting</button></div><div class="viewtools"><button type="button" id="zoomin">Zoom in</button><button type="button" id="zoomout">Zoom out</button><button type="button" id="viewrefresh">Refresh map</button></div><div id="viewport" tabindex="0" role="region" aria-label="Map navigation" aria-describedby="viewhelp"><canvas id="viewimage" hidden role="img" aria-label="Navigation map"></canvas><div id="printrect" hidden></div><small id="navigationcredit"></small><span id="viewloading" class="map-loading loading-dots" hidden>Loading map</span></div>
+        <p id="viewhelp" class="hint">Drag to position the red print area. Pinch or use the zoom buttons.</p>
       </section>
       <section class="step" aria-labelledby="style-heading">
         <h2 id="style-heading"><span class="step-number">2</span> Choose the map</h2>
@@ -52,14 +52,15 @@
             <p id="status" role="status" aria-live="polite"></p>
           </div>
           <div>
-            <div id="printpanel" hidden><div class="toolbar"><strong>Print preview</strong><span id="summary"></span></div><div class="preview-links"><a id="directpreview" target="_blank" rel="noopener" hidden>Open preview image</a><a id="fullimage" target="_blank" rel="noopener" hidden>Open full-size PNG</a></div><div id="stage"><div id="printsurface"><canvas id="preview" role="img" aria-label="Printable map preview" hidden></canvas><canvas id="previewdrag" aria-hidden="true" hidden></canvas></div></div><p class="hint">Drag the map to fine-tune the print area if needed.</p><p id="coords"></p></div>
+            <div id="printpanel" hidden><div class="toolbar"><strong>Print preview</strong><span id="summary"></span></div><div class="preview-links"><a id="directpreview" target="_blank" rel="noopener" hidden>Open preview image</a><a id="fullimage" target="_blank" rel="noopener" hidden>Open full-size PNG</a></div><div id="stage"><span id="previewloading" class="map-loading loading-dots" hidden>Rendering preview</span><div id="printsurface"><canvas id="preview" role="img" aria-label="Printable map preview" hidden></canvas><canvas id="previewdrag" aria-hidden="true" hidden></canvas></div></div><p class="hint">Drag the map to fine-tune the print area if needed.</p><p id="coords"></p></div>
             <div class="download-actions">
               <button type="button" id="preparefiles" hidden>2. Prepare PDF and PNG</button>
               <div id="exportprogress" role="status" hidden>
                 <progress aria-label="Preparing print files"></progress>
                 <span id="exportstage" class="loading-dots"></span>
-                <button type="button" id="stopexport" class="cancel-operation">Stop waiting</button>
+                <button type="button" id="stopexport">Stop waiting</button>
               </div>
+              <p id="exportstatus" role="status"></p><p id="fileexpiry" class="hint" hidden></p>
               <a id="download" download="map.pdf" hidden>Download PDF</a>
               <a id="directpdf" target="_blank" rel="noopener" hidden>Open PDF download link</a>
               <p id="pdfhint" class="hint" hidden>Print the PDF at actual size (100%).</p>

@@ -576,7 +576,8 @@ def render_result(job_id:str,part:int|None=None,poll:int|None=None,
                     logger.info('map final slice served id=%s bytes=%s',job_id,len(body))
                 result={'offset':offset,'data':base64.b64encode(chunk).decode('ascii')}
             elif part is None:
-                result={'state':'ready','parts':parts,'bytes':len(body),'media_type':job['media_type'],'sheet':job.get('sheet')}
+                result={'state':'ready','parts':parts,'bytes':len(body),'media_type':job['media_type'],'sheet':job.get('sheet'),
+                        'expires_in':max(0, job['ttl']-(time.monotonic()-job['finished']))}
             else:
                 if not 0<=part<parts:raise HTTPException(416,'Map image part is out of range')
                 delivered=job.setdefault('delivered',set())

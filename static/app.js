@@ -27,8 +27,7 @@ function diagnostic(path,type,response,detail,source,job) {
 
 const newAttempt=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(16)).join('-');
 
-async function request(path,data,expected='application/json',operation=path,source,query,job) {
-    const operationSignal=operationController?.signal;
+async function request(path,data,expected='application/json',operation=path,source,query,job,operationSignal=operationController?.signal) {
     const timeout=AbortSignal.timeout(12000);
     const signal=operationSignal?AbortSignal.any([operationSignal,timeout]):timeout;
     let response;
@@ -101,13 +100,15 @@ function cancelRender(job) {
     ))) cleanupTokens.delete(job);
 }
 
-function rememberRender({job,cleanup_token}) {
+function rememberRender({job,cleanup_token}, foreground=true) {
     if(cleanup_token){
         cleanupTokens.set(job,cleanup_token);
         if(cleanupTokens.size>64)cleanupTokens.delete(cleanupTokens.keys().next().value);
     }
-    activeRenderJob = job;
-    if (operationController?.signal.aborted) cancelRender(job);
+    if (foreground) {
+        activeRenderJob = job;
+        if (operationController?.signal.aborted) cancelRender(job);
+    }
     return job;
 }
 
@@ -279,7 +280,13 @@ async function preview(p=payload()) {
     if(!$('base').value)throw Error('Choose a map source in step 2.');
     if(!$('style').value)throw Error('Choose a print style in step 2.');
     $('printpanel').hidden=false;
-    const s=await paintMap($('preview'),'preview',p);
+    $('previewloading').hidden = false;
+    let s;
+    try {
+        s=await paintMap($('preview'),'preview',p);
+    } finally {
+        $('previewloading').hidden = true;
+    }
     showCentre(p.lat,p.lon);
     last=p;
     clearExportLinks();
@@ -414,7 +421,11 @@ function syncPreviewAction() {
     $('preparefiles').hidden=!current||!$('download').hidden||!$('exportprogress').hidden;
 }
 
+let expiryTimer;
+
 function clearExportLinks() {
+    clearTimeout(expiryTimer);
+    $('fileexpiry').hidden=true;
     $('pdfhint').hidden=true;
     for(const id of ['fullimage','directpdf','download']){
         $(id).hidden=true;
@@ -448,56 +459,81 @@ $('settings').addEventListener('change',event=>{
     }
 });
 
-$('preparefiles').onclick=()=>{
-    if(!previewIsCurrent())return;
-    task(async()=>{
-        const settings=payload();
-        clearExportLinks();
-        $('preparefiles').hidden=true;
-        $('exportprogress').hidden=false;
-        $('exportstage').textContent='Preparing print files…';
-        try{
-            const start=()=>request(`/map-render/start/exports/${newAttempt()}`,settings,'application/json','/pdf');
-            const response=await start().catch(error=>{
-                if(!error.gatewayBlocked)throw error;
-                return start();
-            });
-            const job=rememberRender(await response.json());
-            const signal=operationController.signal;
-            const deadline=Date.now()+240000;
-            let poll=0,blocked=0;
-            while(Date.now()<deadline){
-                signal.throwIfAborted();
-                let result;
-                try{
-                    const status=await request(`/map-render/result/${job}/poll/${++poll}`,
-                        undefined,'application/json','/pdf',sourceLabels[settings.base||settings.mode],undefined,job);
-                    result=await status.json();
-                    blocked=0;
-                }catch(error){
-                    if(!error.gatewayBlocked||++blocked>3)throw error;
-                }
-                if(result?.state==='ready'){
-                    if(JSON.stringify(payload())!==JSON.stringify(settings)){
-                        throw Error('Print settings changed. Prepare the files again for the new settings.');
-                    }
-                    $('download').href=$('directpdf').href=`/print-file/${job}/map.pdf`;
-                    $('fullimage').href=`/print-file/${job}/map.png`;
-                    for(const id of ['download','directpdf','fullimage','pdfhint'])$(id).hidden=false;
+let exportController;
+let exportJob;
+
+$('stopexport').onclick = () => {
+    exportController?.abort();
+    cancelRender(exportJob);
+};
+
+$('preparefiles').onclick = async () => {
+    if (busy || exportController || !previewIsCurrent()) return;
+    const settings = payload();
+    const controller = new AbortController();
+    const {signal} = controller;
+    exportController = controller;
+    exportJob = undefined;
+    clearExportLinks();
+    $('exportstatus').textContent = '';
+    $('exportprogress').hidden = false;
+    $('exportstage').textContent = 'Preparing print files…';
+    syncPreviewAction();
+    try {
+        const start = () => request(`/map-render/start/exports/${newAttempt()}`, settings,
+            'application/json', '/pdf', undefined, undefined, undefined, signal);
+        const response = await start().catch(error => {
+            if (!error.gatewayBlocked) throw error;
+            return start();
+        });
+        const job = rememberRender(await response.json(), false);
+        exportJob = job;
+        const deadline = Date.now() + 240000;
+        let poll = 0;
+        let blocked = 0;
+        while (Date.now() < deadline) {
+            signal.throwIfAborted();
+            let result;
+            try {
+                const status = await request(`/map-render/result/${job}/poll/${++poll}`, undefined,
+                    'application/json', '/pdf', sourceLabels[settings.base || settings.mode], undefined, job, signal);
+                result = await status.json();
+                blocked = 0;
+            } catch (error) {
+                if (!error.gatewayBlocked || ++blocked > 3) throw error;
+            }
+            if (result?.state === 'ready') {
+                if (JSON.stringify(payload()) !== JSON.stringify(settings)) {
+                    cancelRender(job);
+                    $('exportstatus').textContent = 'Map changed. Update the preview and prepare new files.';
                     return;
                 }
-                if(result?.stage)$('exportstage').textContent=result.stage+'…';
-                await new Promise(resolve=>setTimeout(resolve,750));
+                $('download').href = $('directpdf').href = `/print-file/${job}/map.pdf`;
+                $('fullimage').href = `/print-file/${job}/map.png`;
+                for (const id of ['download','directpdf','fullimage','pdfhint']) $(id).hidden = false;
+                const seconds = result.expires_in ?? 900;
+                const expires = new Date(Date.now() + seconds * 1000);
+                $('fileexpiry').textContent = `Download links expire by ${expires.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}.`;
+                $('fileexpiry').hidden = false;
+                expiryTimer = setTimeout(() => {
+                    clearExportLinks();
+                    $('exportstatus').textContent = 'Download links expired. Prepare the files again.';
+                }, seconds * 1000);
+                return;
             }
-            cancelRender(job);
-            throw Error('Print file preparation timed out. Try again.');
-        }catch(error){
-            clearExportLinks();
-            throw error;
-        }finally{
-            $('exportprogress').hidden=true;
+            if (result?.stage) $('exportstage').textContent = result.stage + '…';
+            await new Promise(resolve => setTimeout(resolve, 750));
         }
-    });
+        throw Error('Print file preparation timed out. Try again.');
+    } catch (error) {
+        cancelRender(exportJob);
+        $('exportstatus').textContent = signal.aborted ? 'File preparation stopped.' : error.message;
+    } finally {
+        exportController = undefined;
+        exportJob = undefined;
+        $('exportprogress').hidden = true;
+        syncPreviewAction();
+    }
 };
 
 const printCanvas=$('preview');
@@ -517,9 +553,9 @@ function preparePrintDrag(sheet) {
     printContext=context;
     // Keep the PDF proof available while the surrounding map loads.
     setTimeout(async()=>{
-        if(busy||printContext!==context)return;
+        if(printContext!==context)return;
         try {
-            const response=await request(`/print-margin/${sheet.job}`,undefined,'image/jpeg','/preview');
+            const response=await request(`/print-margin/${sheet.job}`,undefined,'image/jpeg','/preview',undefined,undefined,undefined,null);
             const bitmap=await createImageBitmap(await response.blob());
             if(printContext===context)context.bitmap=bitmap;
             else bitmap.close();
@@ -567,7 +603,7 @@ function showPrintDrag(dx,dy) {
 }
 
 printCanvas.onpointerdown=e=>{
-    if(busy||!last||!printContext||start)return;
+    if(busy||!previewIsCurrent()||!printContext||start)return;
     const box=printCanvas.getBoundingClientRect();
     start={id:e.pointerId,x:e.clientX,y:e.clientY,box,dx:0,dy:0};
     printCanvas.setPointerCapture(e.pointerId);
@@ -604,6 +640,8 @@ printCanvas.onpointerup=e=>{
             $('lat').value=location.lat;
             $('lon').value=location.lon;
             showCentre(location.lat,location.lon);
+            dragCanvas.hidden=true;
+            await workspace(payload());
         }finally{
             dragCanvas.hidden=true;
         }
@@ -737,6 +775,7 @@ async function workspace(p=payload()) {
     const previous=$('viewstatus').textContent;
     $('viewstatus').textContent=`Loading ${sourceLabels[p.base||p.mode]}`;
     $('viewstatus').classList.add('loading-dots');
+    $('viewloading').hidden = false;
     try {
         const settings = {...p, zoom, width: 900, navigation: true};
         let tiled = false;
@@ -761,6 +800,7 @@ async function workspace(p=payload()) {
         throw error;
     }finally{
         $('viewstatus').classList.remove('loading-dots');
+        $('viewloading').hidden = true;
     }
     $('printrect').hidden=false;
     viewImage.style.transform='';
@@ -787,7 +827,7 @@ async function finishZoom() {
 }
 
 function zoomView(factor, debounce=false) {
-    if(busy||viewStart||!viewLast)return;
+    if(busy||pinch||viewStart||!viewLast)return;
     const next=Math.max(.5,Math.min(4,viewZoom*factor));
     if(next===viewZoom)return;
     viewZoom=next;
@@ -821,41 +861,77 @@ async function panView(dx,dy) {
         showCentre(centre.lat,centre.lon);
         last=null;
         clearPrintImage();
-        $('summary').textContent='Print centre moved. Select Update preview to see the new sheet.';
+        $('summary').textContent='Print centre moved. Select Generate preview to see the new sheet.';
         $('coords').textContent='';
     } finally {
         resetViewTransform();
     }
 }
 
-view.onpointerdown=event=>{
-    if(busy||zoomTimer||!viewLast||event.button!==0||viewStart)return;
+let pinch;
+const touchPoints = new Map();
+
+function pinchDistance() {
+    const [a, b] = touchPoints.values();
+    return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+view.onpointerdown = event => {
+    if (busy || zoomTimer || !viewLast || event.button !== 0 || pinch) return;
+    const {pointerId: id, clientX: x, clientY: y, pointerType} = event;
+    if (viewStart && (pointerType !== 'touch' || touchPoints.size !== 1)) return;
     view.focus({preventScroll:true});
-    viewStart={id:event.pointerId,x:event.clientX,y:event.clientY};
-    view.setPointerCapture(event.pointerId);
+    view.setPointerCapture(id);
+    if (pointerType === 'touch') touchPoints.set(id, {x,y});
+    if (touchPoints.size === 2) {
+        pinch = {distance: Math.max(1, pinchDistance()), zoom: viewLast.zoom};
+        viewStart = null;
+        resetViewTransform();
+    } else {
+        viewStart = {id,x,y};
+    }
 };
-view.onpointermove=event=>{
-    if(!viewStart||viewStart.id!==event.pointerId)return;
-    viewImage.style.transform=`translate(${event.clientX-viewStart.x}px,${event.clientY-viewStart.y}px)`;
+
+view.onpointermove = event => {
+    const {pointerId: id, clientX: x, clientY: y} = event;
+    if (touchPoints.has(id)) touchPoints.set(id, {x,y});
+    if (pinch && touchPoints.size === 2) {
+        viewZoom = Math.max(.5, Math.min(4, pinch.zoom * pinch.distance / Math.max(1, pinchDistance())));
+        viewImage.style.transform = `scale(${viewLast.zoom/viewZoom})`;
+        setPrintRectangle(viewZoom);
+    } else if (viewStart?.id === id) {
+        viewImage.style.transform = `translate(${x-viewStart.x}px,${y-viewStart.y}px)`;
+    }
 };
-view.onpointercancel=event=>{
-    if(viewStart?.id!==event.pointerId)return;
-    viewStart=null;
-    resetViewTransform();
-};
-view.onpointerup=event=>{
-    if(!viewStart||viewStart.id!==event.pointerId)return;
-    const {x,y}=viewStart;
-    viewStart=null;
-    const {width,height}=view.getBoundingClientRect();
-    const zoom=viewLast.zoom;
-    const dx=(x-event.clientX)/width*zoom;
-    const dy=(event.clientY-y)/height*zoom;
-    if(Math.abs(dx)+Math.abs(dy)<.005)resetViewTransform();
-    else task(()=>panView(dx,dy));
-};
+
+function finishPointer(event, cancelled) {
+    const trackedTouch = touchPoints.delete(event.pointerId);
+    if (pinch) {
+        if (!trackedTouch) return;
+        pinch = null;
+        touchPoints.clear();
+        if (!cancelled && Math.abs(viewZoom-viewLast.zoom) > .005) {
+            task(finishZoom);
+        } else {
+            viewZoom = viewLast.zoom;
+            resetViewTransform();
+        }
+        return;
+    }
+    if (viewStart?.id !== event.pointerId) return;
+    const {x,y} = viewStart;
+    viewStart = null;
+    const {width,height} = view.getBoundingClientRect();
+    const dx = (x-event.clientX)/width*viewLast.zoom;
+    const dy = (event.clientY-y)/height*viewLast.zoom;
+    if (cancelled || Math.abs(dx)+Math.abs(dy)<.005) resetViewTransform();
+    else task(() => panView(dx,dy));
+}
+
+view.onpointercancel = event => finishPointer(event, true);
+view.onpointerup = event => finishPointer(event, false);
 view.onkeydown=event=>{
-    if(event.ctrlKey||event.metaKey||event.altKey||busy||zoomTimer||viewStart||!viewLast)return;
+    if(event.ctrlKey||event.metaKey||event.altKey||busy||pinch||zoomTimer||viewStart||!viewLast)return;
     const zoomKeys={'+':1/1.25,'=':1/1.25,'-':1.25};
     const panKeys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
     if(Object.hasOwn(zoomKeys,event.key)){

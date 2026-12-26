@@ -163,3 +163,16 @@ button.location-help-close:hover { background: #ffa4ab; }
     pointer-events: none;
 }
 #navigationcredit:empty { display: none; }
+
+#stage { position: relative; }
+.map-loading {
+    position: absolute;
+    top: .5rem;
+    right: .5rem;
+    z-index: 1;
+    padding: .3rem .6rem;
+    background: var(--field);
+    border-radius: .35rem;
+    pointer-events: none;
+}
+#exportstatus:empty { display: none; }
