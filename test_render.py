@@ -16,11 +16,15 @@ class Tests(unittest.TestCase):
       xs=sorted(set(round(i[1].x,3) for dr in page.get_drawings() for i in dr['items'] if i[0]=='l' and i[1].x==i[2].x));self.assertTrue(any(abs((v-u)-1000000/scale*72/25.4)<.002 for u,v in zip(xs,xs[1:])))
  def test_mosaic(self):
   g=geometry(55.7,21.14,'A4',False,25000,100);self.assertEqual(g[4],32634)
-  im=mosaic(g,'topo',lambda s,sr,b,size:Image.new('RGB',size,(11,22,33)));self.assertEqual(im.size,g[-2:]);self.assertEqual(im.getextrema(),((11,11),(22,22),(33,33)))
- def test_blank_ort2lt(self):
+  def loader(service,sr,b,size):
+   im=Image.new('RGB',size,(11,22,33));im.putpixel((0,0),(255,255,255));return im
+  im=mosaic(g,'topo',loader);self.assertEqual(im.size,g[-2:]);self.assertEqual(im.getpixel((1,1)),(11,22,33))
+ def test_blank_providers(self):
+  from render import SERVICES
   g=geometry(55.265,25.775,'A4',True,25000,40)
-  with self.assertRaisesRegex(RemoteCoverageError,'Try ORT10LT'):
-   mosaic(g,'aerial2',lambda s,sr,b,size:Image.new('RGB',size,'white'))
+  for service,name in SERVICES.items():
+   with self.subTest(service=service), self.assertRaisesRegex(RemoteCoverageError,name+' returned a blank map'):
+    mosaic(g,service,lambda s,sr,b,size:Image.new('RGB',size,'white'))
  def test_boundary(self):
   with self.assertRaises(ValueError):geometry(55,24,'A3',True,50000)
 if __name__=='__main__':unittest.main(verbosity=2)

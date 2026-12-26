@@ -9,6 +9,7 @@ from typing import Literal
 from fastapi import FastAPI,HTTPException,Query,Request
 from fastapi.responses import HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
+from local_layers import ElevationCoverageError
 from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
 from compose_map import compose
 from mgrs_lt import encode,decode,format_centre
@@ -213,7 +214,7 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
                     response.print_margin=buffer.getvalue()
                 return response
             return Response(p.read_bytes(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store'})
-    except RemoteCoverageError as e:raise HTTPException(422,str(e)) from e
+    except (RemoteCoverageError, ElevationCoverageError) as e:raise HTTPException(422,str(e)) from e
     except HTTPException:raise
     except Exception as e:
         logger.exception('render failure id=%s source=%s preview=%s',request_id,s.base or s.mode,preview)
@@ -234,7 +235,10 @@ def move(s:Move):
     _,_,_,_,sr,b,_,_=geom(s)
     x=(b[0]+b[2])/2+s.east_fraction*(b[2]-b[0]); y=(b[1]+b[3])/2+s.north_fraction*(b[3]-b[1])
     lon,lat=Transformer.from_crs(sr,4326,always_xy=True).transform(x,y)
-    target=Sheet(**{**s.model_dump(exclude={'east_fraction','north_fraction'}),'lat':lat,'lon':lon})
+    try:
+        target=Sheet(**{**s.model_dump(exclude={'east_fraction','north_fraction'}),'lat':lat,'lon':lon})
+    except ValidationError as error:
+        raise HTTPException(422,'The new map centre is outside the supported area.') from error
     geom(target)
     return {'lat':lat,'lon':lon}
 app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
@@ -295,7 +299,7 @@ def viewport(s:View,request:Request):
                 py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill=grid_color)
         if attr:d.text((8,H-18),attr.encode('ascii','replace').decode(),fill='black')
         buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
-    except RemoteCoverageError as e:raise HTTPException(422,str(e)) from e
+    except (RemoteCoverageError, ElevationCoverageError) as e:raise HTTPException(422,str(e)) from e
     except HTTPException:raise
     except Exception as e:
         logger.exception('viewport failure id=%s source=%s',request.state.request_id,s.base or s.mode)

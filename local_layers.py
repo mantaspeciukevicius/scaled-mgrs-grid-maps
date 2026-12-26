@@ -26,11 +26,20 @@ def overlay(g, path, source_crs=4326):
             x,y=pixel(coords);d.ellipse((x-3,y-3,x+3,y+3),fill=color);d.text((x+5,y),str(props.get('name','')),fill='white',stroke_width=1,stroke_fill='black')
     return im
 
+class ElevationCoverageError(RuntimeError):
+    """The requested map extends beyond the available elevation data."""
+
+
 def elevation(g,path):
     *_,sr,b,w,h=g; arr=np.full((h,w),np.nan,dtype='float32')
     with rasterio.open(path) as src:
         if not src.crs:raise ValueError('Elevation raster has no CRS')
         reproject(rasterio.band(src,1),arr,src_transform=src.transform,src_crs=src.crs,src_nodata=src.nodata,dst_transform=from_bounds(*b,w,h),dst_crs=f'EPSG:{sr}',dst_nodata=np.nan,resampling=Resampling.bilinear)
+    valid = np.isfinite(arr)
+    if not valid.any():
+        raise ElevationCoverageError("No elevation data for this area. Move the map or turn off contours and hillshade.")
+    if not valid.all():
+        raise ElevationCoverageError("Elevation data covers only part of this area. Move the map, use a smaller sheet, or turn off contours and hillshade.")
     return arr
 
 def hillshade(g,path):
