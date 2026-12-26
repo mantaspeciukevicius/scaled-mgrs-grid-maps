@@ -1,5 +1,9 @@
 # Development changelog
 
+## Local navigation tiles
+
+- Added a bounded cache of local OpenStreetMap navigation tiles. The browser preloads surrounding tiles for dragging and falls back to the original viewport endpoint if visible tiles cannot load. Print rendering keeps its existing map sources and scale.
+
 ## 2026-12-25 — LarkBox local map pilot
 
 - Preserved the transferred v17 source as the root Git commit. The original automated suite ran with 31 passes and one skip because the PROJ CLI was absent.
