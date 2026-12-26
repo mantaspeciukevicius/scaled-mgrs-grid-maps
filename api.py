@@ -1,6 +1,8 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
-import base64,io,json,logging,os,tempfile,threading,time
+import asyncio,base64,io,json,logging,os,tempfile,threading,time
+from contextlib import asynccontextmanager, suppress
 from concurrent.futures import ThreadPoolExecutor
+from secrets import compare_digest,token_urlsafe
 from uuid import uuid4
 from pathlib import Path
 from typing import Literal
@@ -12,7 +14,25 @@ from compose_map import compose
 from mgrs_lt import encode,decode,format_centre
 from plus_codes import decode_plus_code
 from place_search import load_places, search_places
-app=FastAPI(title='Map Print Studio',version='0.17.0')
+async def reap_render_jobs():
+    while True:
+        await asyncio.sleep(30)
+        with jobs_lock:
+            expire_render_jobs(time.monotonic())
+
+
+@asynccontextmanager
+async def lifespan(app):
+    reaper=asyncio.create_task(reap_render_jobs())
+    try:
+        yield
+    finally:
+        reaper.cancel()
+        with suppress(asyncio.CancelledError):
+            await reaper
+
+
+app=FastAPI(title='Map Print Studio',version='0.17.0',lifespan=lifespan)
 lock=threading.BoundedSemaphore(1)
 logger=logging.getLogger('uvicorn.error')
 
@@ -339,9 +359,38 @@ PDF_JOB_TTL=900
 RenderKind=Literal['viewport','preview','pdf','png','exports']
 
 
+def expire_render_jobs(now):
+    for key,job in list(jobs.items()):
+        finished=job.get('finished')
+        if finished is not None and now-finished>=job['ttl']:
+            del jobs[key]
+
+
+class RenderCleanup(BaseModel):
+    tokens:dict[str,str]=Field(max_length=64)
+
+
+@app.post('/map-render/cleanup',include_in_schema=False)
+def cleanup_render_jobs(payload:RenderCleanup):
+    with jobs_lock:
+        for key,token in payload.tokens.items():
+            job=jobs.get(key)
+            if job is None or not compare_digest(job['cleanup_token'],token.encode()):
+                continue
+            if 'finished' in job:
+                del jobs[key]
+            else:
+                job['discard']=True
+    return Response(status_code=204,headers={'Cache-Control':'no-store'})
+
+
 def render_job(job_id,kind,settings,request):
     source=settings.base or settings.mode
     started=time.perf_counter()
+    with jobs_lock:
+        if jobs[job_id].get('discard'):
+            del jobs[job_id]
+            return
 
     def update_stage(message):
         with jobs_lock:
@@ -364,7 +413,10 @@ def render_job(job_id,kind,settings,request):
         logger.exception('map job failure id=%s kind=%s source=%s',job_id,kind,source)
         result={'detail':'Map rendering failed','status':502}
     with jobs_lock:
-        jobs[job_id].update(result,finished=time.monotonic())
+        if jobs[job_id].get('discard'):
+            del jobs[job_id]
+        else:
+            jobs[job_id].update(result,finished=time.monotonic())
     logger.info('map job id=%s kind=%s source=%s status=%s ms=%.0f',
                 job_id,kind,source,result['status'],(time.perf_counter()-started)*1000)
 
@@ -376,11 +428,7 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
     parsed=parse_settings(model,settings)
     job_id=request.state.request_id
     with jobs_lock:
-        now=time.monotonic()
-        for key in list(jobs):
-            finished=jobs[key].get('finished')
-            if finished is not None and now-finished>jobs[key]['ttl']:
-                del jobs[key]
+        expire_render_jobs(time.monotonic())
         if sum('finished' not in job for job in jobs.values())>=2:
             raise HTTPException(429,'Map renderer is busy. Try again shortly.')
         # Bound retained raster/PDF results on this single-user LarkBox.
@@ -394,9 +442,11 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
             if 'finished' in jobs[key]:
                 retained-=retained_bytes(jobs[key])
                 del jobs[key]
-        jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,'stage':'Waiting for renderer'}
+        cleanup_token=token_urlsafe(24)
+        jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,
+                      'stage':'Waiting for renderer','cleanup_token':cleanup_token.encode()}
         executor.submit(render_job,job_id,kind,parsed,request)
-    return JSONResponse({'job':job_id},status_code=202,headers={'Cache-Control':'no-store'})
+    return JSONResponse({'job':job_id,'cleanup_token':cleanup_token},status_code=202,headers={'Cache-Control':'no-store'})
 
 
 @app.get('/map-render/result/{job_id}',include_in_schema=False)

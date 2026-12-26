@@ -89,6 +89,22 @@ async function receivePrint(get,size,operation,source,job,signal) {
     return data;
 }
 
+const cleanupTokens=new Map();
+
+function rememberRender({job,cleanup_token}) {
+    if(cleanup_token){
+        cleanupTokens.set(job,cleanup_token);
+        if(cleanupTokens.size>64)cleanupTokens.delete(cleanupTokens.keys().next().value);
+    }
+    return job;
+}
+
+window.addEventListener('pagehide',event=>{
+    if(event.persisted||!cleanupTokens.size)return;
+    const body=new Blob([JSON.stringify({tokens:Object.fromEntries(cleanupTokens)})],{type:'application/json'});
+    navigator.sendBeacon('/map-render/cleanup',body);
+});
+
 async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
     const operation=`/${kind}`;
     const source=sourceLabels[settings.base||settings.mode];
@@ -100,7 +116,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
         if(!error.gatewayBlocked || kind==='viewport')throw error;
         start=await startRequest();
     }
-    const {job}=await start.json();
+    const job=rememberRender(await start.json());
     const path=`/map-render/result/${job}`;
     const get=async (suffix='',query)=>(await request(path+suffix,undefined,'application/json',operation,source,query,job)).json();
     const deadline=Date.now()+timeout;
@@ -352,7 +368,7 @@ $('preparefiles').onclick=()=>{
                 if(!error.gatewayBlocked)throw error;
                 return start();
             });
-            const {job}=await response.json();
+            const job=rememberRender(await response.json());
             const signal=operationController.signal;
             const deadline=Date.now()+240000;
             let poll=0,blocked=0;
