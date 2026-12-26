@@ -233,6 +233,8 @@ function clearPrintImage() {
 }
 
 async function preview(p=payload()) {
+    if(p.overlays?.contours)$('contours').checked=true;
+    syncContourInterval();
     if(!$('base').value)throw Error('Choose a map source in step 2.');
     if(!$('style').value)throw Error('Choose a print style in step 2.');
     $('printpanel').hidden=false;
@@ -312,7 +314,23 @@ function clearExportLinks() {
     $('preparefiles').hidden=false;
 }
 
+function contourOverlayControl() {
+    return document.querySelector('#overlays input[type=checkbox][value=contours]');
+}
+
+function syncContourInterval() {
+    $('contour-interval').hidden=!$('contours').checked;
+}
+
 $('settings').addEventListener('change',event=>{
+    const overlay=contourOverlayControl();
+    if(event.target.id==='contours'){
+        if(overlay&&!$('contours').checked)overlay.checked=false;
+        syncContourInterval();
+    }else if(event.target===overlay){
+        $('contours').checked=overlay.checked;
+        syncContourInterval();
+    }
     if(event.target.matches('#lat,#lon,#paper,#orientation,#scale,#contours,#grid,#interval,#base,#style,#overlays input')){
         clearExportLinks();
     }
@@ -488,7 +506,8 @@ const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{
     for(const id of sourceOrder){
         const source=baseCatalog.find(item=>item.id===id);
         if(!source)continue;
-        const option=new Option(sourceLabels[id],id);
+        const name=source.year?`${sourceLabels[id]} (${source.year})`:sourceLabels[id];
+        const option=new Option(name,id);
         option.disabled=!source.available;
         $('base').add(option);
     }
@@ -662,6 +681,8 @@ $('style').onchange=()=>{
         input.checked=!input.disabled && opacity!==undefined;
         if(input.checked)$(input.value+'-opacity').value=opacity*100;
     }
+    $('contours').checked=!!contourOverlayControl()?.checked;
+    syncContourInterval();
     task(()=>preview());
 };
 

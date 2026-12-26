@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import FastAPI,HTTPException,Query,Request
 from fastapi.responses import HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
-from render import geometry,mosaic,pdf,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
+from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
 from compose_map import compose
 from mgrs_lt import encode,decode,format_centre
 from plus_codes import decode_plus_code
@@ -105,6 +105,9 @@ def sources():
                                    (cfg.get('dem') if key in ('contours','hillshade') else groups.get(key)))}
         for key in OVERLAY_ORDER
     ]
+    for base in bases:
+        year=map_source_year(base['id'],cfg.get('source_years'))
+        if year:base['year']=year
     return {'bases':bases,'overlays':overlays}
 def custom_image(s,g):
     from PIL import Image
@@ -120,11 +123,14 @@ def custom_image(s,g):
     if base_group:
         im=Image.alpha_composite(im,draw_vectors(g,cfg['vector_groups'][base_group]))
         attr.append(local_credits.get(base_group,cfg['attribution']))
+    overlays=s.overlays
+    if s.contours and 'contours' not in overlays:
+        overlays={**overlays,'contours':.85}
     for k in OVERLAY_ORDER:
         if k==base_group:
             continue
-        if k not in s.overlays:continue
-        opacity=s.overlays[k]
+        if k not in overlays:continue
+        opacity=overlays[k]
         if not 0<=opacity<=1:raise HTTPException(422,'Opacity must be between 0 and 1')
         if not opacity:continue
         if not available[k]:raise HTTPException(403,'Overlay unavailable: '+k)
@@ -170,7 +176,7 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'map.pdf'
             source=s.base or s.mode
-            year=config().get('source_years',{}).get(source)
+            year=map_source_year(source,config().get('source_years'))
             if stage:stage("Creating PDF")
             pdf(p,g,s.scale,s.lat,s.lon,source,im,attr,grid=s.grid,source_year=year)
             if preview or full_image or exports:
