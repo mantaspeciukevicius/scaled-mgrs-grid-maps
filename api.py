@@ -18,6 +18,19 @@ from plus_codes import decode_plus_code
 from place_search import load_places, search_places
 from render_jobs import expire_render_jobs, job_router, jobs_lock
 
+from magnetic_model import refresh_magnetic_model
+
+
+async def refresh_magnetic_models():
+    while True:
+        try:
+            model = await asyncio.to_thread(refresh_magnetic_model)
+            logger.info('NOAA magnetic model ready: %s', model)
+        except Exception as error:
+            logger.warning('NOAA magnetic model refresh failed: %s', error)
+        await asyncio.sleep(24 * 60 * 60)
+
+
 async def reap_render_jobs():
     while True:
         await asyncio.sleep(30)
@@ -27,13 +40,15 @@ async def reap_render_jobs():
 
 @asynccontextmanager
 async def lifespan(app):
-    reaper=asyncio.create_task(reap_render_jobs())
+    tasks = [asyncio.create_task(reap_render_jobs()), asyncio.create_task(refresh_magnetic_models())]
     try:
         yield
     finally:
-        reaper.cancel()
-        with suppress(asyncio.CancelledError):
-            await reaper
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app=FastAPI(title='MGRS Maps LT generator',version='0.17.0',lifespan=lifespan)

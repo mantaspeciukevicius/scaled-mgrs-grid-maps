@@ -27,8 +27,8 @@ All four grid edges show two-digit MGRS kilometre labels. A small table in the
 upper white margin lists the 100 km MGRS squares in their north-up positions. The white PDF footer
 shows the **centre MGRS** at 10 m precision (for example, `35U LA 1234 1234`)
 and the **north reference** for the sheet centre. GN is grid
-north, TN is true north, and MN is magnetic north. The date beside WMM2025 is
-the magnetic-model calculation date. **Map year** in the footer identifies
+north, TN is true north, and MN is magnetic north. The footer shows the date used to calculate declination and the World Magnetic Model edition.
+The app checks [NOAA’s published WMM coefficients](https://www.ncei.noaa.gov/products/world-magnetic-model/wmm-coefficients) at startup and once a day. It calculates declination locally for the sheet centre. If NOAA cannot be reached, the last loaded or bundled model is used within its valid dates. Magnetic north is omitted outside those dates. **Map year** in the footer identifies
 a known source edition or extract year. Optional local `source_years` entries
 supply known years by source ID. Sources without a verified year omit the field.
 

@@ -1,5 +1,9 @@
 # Development changelog
 
+## Magnetic declination
+
+- Check NOAA for standard World Magnetic Model coefficients at startup and daily. Use the sheet centre and print date to compute declination locally, and show both the calculation date and model edition on the map.
+
 ## Render and navigation maintenance
 
 - Moved render queues and result delivery into a dedicated API module and separated the browser navigation tile code. Recorded verified runtime dependency versions and added a test dependency list.
