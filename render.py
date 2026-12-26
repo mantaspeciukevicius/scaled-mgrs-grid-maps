@@ -1,13 +1,13 @@
 """Exact UTM extent, tiled ArcGIS exports, vector grid PDF. No persistent imagery cache."""
 import argparse, io, math, json, urllib.request, urllib.parse
 from pathlib import Path
+from contextvars import ContextVar
 from PIL import Image
-from pyproj import Transformer
 from reportlab.pdfgen import canvas
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.lib.colors import Color, black, white
-from mgrs_lt import format_centre, squares_on_sheet, zone_for_lon
+from mgrs_lt import format_centre, squares_on_sheet, zone_for_lon, transform
 from north_reference import draw_north_reference
 BASE='https://www.geoportal.lt/arcgis/rest/services/NZT/'
 SERVICES={'aerial2':'ORT2LT','aerial':'ORT10LT_2024_2026','topo':'TOP50LKS','detail':'GRPK'}
@@ -28,14 +28,27 @@ def map_source_year(source, configured=None):
 class RemoteCoverageError(RuntimeError):
     pass
 
+class RenderCancelled(Exception):
+    pass
+
+
+render_cancelled = ContextVar('render_cancelled', default=None)
+
+
+def check_render_cancelled():
+    event = render_cancelled.get()
+    if event is not None and event.is_set():
+        raise RenderCancelled()
+
+
 def geometry(lat,lon,paper,land,scale,dpi=300):
     pw,ph={'A4':(210,297),'A3':(297,420)}[paper]
     if land: pw,ph=ph,pw
     w,h=pw-20,ph-30; z=zone_for_lon(lon)
     if z not in (34,35) or not 53<=lat<=57: raise ValueError('Outside supported region')
-    sr=32600+z; e,n=Transformer.from_crs(4326,sr,always_xy=True).transform(lon,lat)
+    sr=32600+z; e,n=transform(z).transform(lon,lat)
     dx,dy=w*scale/2000,h*scale/2000; b=(e-dx,n-dy,e+dx,n+dy)
-    inv=Transformer.from_crs(sr,4326,always_xy=True)
+    inv=transform(z, True)
     if any(zone_for_lon(inv.transform(x,y)[0])!=z for x in (b[0],b[2]) for y in (b[1],b[3])): raise ValueError('Sheet crosses UTM zone boundary; choose smaller extent')
     return pw,ph,w,h,sr,b,round(w*dpi/25.4),round(h*dpi/25.4)
 def tiles(b,W,H,limit=1024):
@@ -47,6 +60,7 @@ def tiles(b,W,H,limit=1024):
 def fetch(service,sr,b,size):
     q=dict(bbox=','.join(map(str,b)),bboxSR=sr,imageSR=sr,size=','.join(map(str,size)),format='png32',transparent='false',f='json')
     def get(url):
+        check_render_cancelled()
         req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.geoportal.lt/'})
         with urllib.request.urlopen(req,timeout=60) as r:return r.read()
     j=json.loads(get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))
@@ -64,6 +78,7 @@ def fetch(service,sr,b,size):
 def mosaic(g,service,loader=fetch):
     *_,sr,b,W,H=g; out=Image.new('RGB',(W,H))
     for (l,t,r,d),extent in tiles(b,W,H,limit=2048):
+        check_render_cancelled()
         out.paste(loader(service,sr,extent,(r-l,d-t)),(l,t))
     if all(low == high for low, high in out.getextrema()):
         suggestion = 'Try ORT10LT.' if service == 'aerial2' else 'Move the map or choose another source.'

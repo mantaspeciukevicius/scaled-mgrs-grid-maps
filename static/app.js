@@ -91,11 +91,23 @@ async function receivePrint(get,size,operation,source,job,signal) {
 
 const cleanupTokens=new Map();
 
+let activeRenderJob;
+
+function cancelRender(job) {
+    const token = cleanupTokens.get(job);
+    if (!token) return;
+    if (navigator.sendBeacon('/map-render/cleanup', new Blob(
+        [JSON.stringify({tokens: {[job]: token}})], {type: 'application/json'}
+    ))) cleanupTokens.delete(job);
+}
+
 function rememberRender({job,cleanup_token}) {
     if(cleanup_token){
         cleanupTokens.set(job,cleanup_token);
         if(cleanupTokens.size>64)cleanupTokens.delete(cleanupTokens.keys().next().value);
     }
+    activeRenderJob = job;
+    if (operationController?.signal.aborted) cancelRender(job);
     return job;
 }
 
@@ -172,6 +184,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
         }
         await new Promise(resolve=>setTimeout(resolve,750));
     }
+    cancelRender(job);
     throw diagnostic(operation,'timeout',null,`No completed result after ${timeout/1000} seconds.`,source,job);
 }
 
@@ -208,7 +221,10 @@ async function paintMap(canvas,kind,settings) {
 
 const cancelButtons=[...document.querySelectorAll('.cancel-operation')];
 for(const button of cancelButtons){
-    button.onclick=()=>operationController?.abort();
+    button.onclick=()=>{
+        operationController?.abort();
+        cancelRender(activeRenderJob);
+    };
 }
 
 async function task(fn) {
@@ -222,6 +238,7 @@ async function task(fn) {
     busy=true;
     const controller=new AbortController();
     operationController=controller;
+    activeRenderJob=undefined;
     const buttons=[...document.querySelectorAll('button:not(.cancel-operation)')];
     for(const button of buttons)button.disabled=true;
     for(const button of cancelButtons)button.hidden=false;
@@ -472,6 +489,7 @@ $('preparefiles').onclick=()=>{
                 if(result?.stage)$('exportstage').textContent=result.stage+'…';
                 await new Promise(resolve=>setTimeout(resolve,750));
             }
+            cancelRender(job);
             throw Error('Print file preparation timed out. Try again.');
         }catch(error){
             clearExportLinks();

@@ -6,6 +6,7 @@ from shapely import transform
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 import contourpy
+from render import check_render_cancelled
 from local_layers import elevation
 
 def layers(path):
@@ -19,7 +20,9 @@ def features(g,path,layer,kind, name_field=None, class_field=None, include_class
         to_map=Transformer.from_crs(src.crs,sr,always_xy=True)
         bounds=to_src.transform_bounds(*b,densify_pts=21)
         clip=box(*b)
-        for f in src.filter(bbox=bounds):
+        for index, f in enumerate(src.filter(bbox=bounds)):
+            if index % 256 == 0:
+                check_render_cancelled()
             if not f.geometry: continue
             p=f.properties
             cls=p.get(class_field) if class_field else None
@@ -111,6 +114,7 @@ def contours(g,path,interval=10):
     font=ImageFont.load_default(size=max(9,round(2.2*ppm)))
     label_gap=max(110,25*ppm)
     for level in levels:
+        check_render_cancelled()
         for line in cg.lines(level):
             if len(line)<2:continue
             d.line([tuple(p+.5) for p in line],fill=(140,85,40,230),width=2 if round(level/interval)%5==0 else 1)

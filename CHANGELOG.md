@@ -1,5 +1,9 @@
 # Development changelog
 
+## Render performance
+
+- Separated viewport and print queues, bounded retained render results at completion, and added cancellation checkpoints in remote imagery and local overlay rendering.
+
 ## Local navigation tiles
 
 - Added a bounded cache of local OpenStreetMap navigation tiles. The browser preloads surrounding tiles for dragging and falls back to the original viewport endpoint if visible tiles cannot load. Print rendering keeps its existing map sources and scale.
