@@ -41,7 +41,7 @@ def check_render_cancelled():
         raise RenderCancelled()
 
 
-def geometry(lat,lon,paper,land,scale,dpi=300):
+def geometry(lat,lon,paper,land,scale,dpi=300,*,require_single_zone=True):
     pw,ph={'A4':(210,297),'A3':(297,420)}[paper]
     if land: pw,ph=ph,pw
     w,h=pw-20,ph-30; z=zone_for_lon(lon)
@@ -49,7 +49,7 @@ def geometry(lat,lon,paper,land,scale,dpi=300):
     sr=32600+z; e,n=transform(z).transform(lon,lat)
     dx,dy=w*scale/2000,h*scale/2000; b=(e-dx,n-dy,e+dx,n+dy)
     inv=transform(z, True)
-    if any(zone_for_lon(inv.transform(x,y)[0])!=z for x in (b[0],b[2]) for y in (b[1],b[3])): raise ValueError('Sheet crosses UTM zone boundary; choose smaller extent')
+    if require_single_zone and any(zone_for_lon(inv.transform(x,y)[0])!=z for x in (b[0],b[2]) for y in (b[1],b[3])): raise ValueError('Sheet crosses UTM zone boundary; choose smaller extent')
     return pw,ph,w,h,sr,b,round(w*dpi/25.4),round(h*dpi/25.4)
 def tiles(b,W,H,limit=1024):
     x0,y0,x1,y1=b

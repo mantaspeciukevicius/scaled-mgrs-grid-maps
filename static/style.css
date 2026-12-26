@@ -32,9 +32,9 @@ input, select, button { font: inherit; color: inherit; background: var(--field);
 input, select { width: 100%; }
 button { cursor: pointer; background: #483833; }
 button:hover:not(:disabled) { background: #58453E; }
-button[type="submit"], #preparefiles, #download, #fullimage { background: var(--accent); color: var(--page); font-weight: 700; }
-button[type="submit"]:hover:not(:disabled), #preparefiles:hover:not(:disabled), #download:hover:not(:disabled), #fullimage:hover { background: #DBC49A; }
-button:disabled, button[type="submit"]:disabled, #preparefiles:disabled {
+button[type="submit"], #searchplus, #preparefiles, #download, #fullimage { background: var(--accent); color: var(--page); font-weight: 700; }
+button[type="submit"]:hover:not(:disabled), #searchplus:hover:not(:disabled), #preparefiles:hover:not(:disabled), #download:hover:not(:disabled), #fullimage:hover { background: #DBC49A; }
+button:disabled, button[type="submit"]:disabled, #searchplus:disabled, #preparefiles:disabled {
     background: #403A37;
     color: #A99F98;
     border-color: var(--border);
@@ -66,7 +66,8 @@ fieldset { min-width: 0; border: 1px solid var(--border); }
 #previewdrag { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #status, #sourcechecklist { overflow-wrap: anywhere; }
 #status:empty { display: none; }
-#placematches button { text-align: left; }
+#placematches button { text-align: left; border-color: var(--accent); }
+#placematches strong { color: var(--accent); }
 .map-diagnostics { padding: 12px 16px; }
 .map-diagnostics details { padding: 0; border: 0; }
 @media (max-width: 740px) {

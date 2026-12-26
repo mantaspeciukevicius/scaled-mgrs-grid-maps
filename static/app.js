@@ -37,6 +37,9 @@ function diagnostic(path,type,response,detail,source,job) {
     const status=response? ` (HTTP ${response.status}${id?`, request ${id}`:''})`:'';
     const error=new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
     reportClientError(type, response, job);
+    if (response?.status === 422 && detail.startsWith('Sheet crosses UTM zone boundary')) {
+        error.message = 'This print area crosses the 24°E grid boundary. Try 1:25,000, a smaller sheet, portrait orientation, or move the print area to one side.';
+    }
     error.reported=true;
     error.gatewayBlocked=response?.status===403&&!id;
     error.terrainCoverage=response?.status===422 &&
@@ -410,6 +413,14 @@ async function locatePlusCode() {
     const {matches:results}=await (await request('/coordinates/places',undefined,'application/json',
         '/coordinates/places',undefined,`?${new URLSearchParams({q:text,lat,lon})}`)).json();
     if(!results.length)throw Error('No matching towns found.');
+    if (results.length === 1) {
+        await selectLocation(results[0]);
+        $('pluscode').value = results[0].name;
+        return;
+    }
+    const prompt = document.createElement('strong');
+    prompt.textContent = 'Select one of the matching places below.';
+    matches.append(prompt);
     for(const result of results){
         const button=document.createElement('button');
         button.type='button';
@@ -421,6 +432,7 @@ async function locatePlusCode() {
         matches.append(button);
     }
     matches.hidden=false;
+    matches.querySelector('button').focus({preventScroll:true});
 }
 
 $('location-help-open').onclick=event=>{
@@ -834,6 +846,7 @@ async function panView(dx,dy) {
     try {
         const centre=await (await request(`/move/${newAttempt()}`,{
             ...p,
+            navigation:true,
             east_fraction:Math.max(-2,Math.min(2,dx)),
             north_fraction:Math.max(-2,Math.min(2,dy)),
         },'application/json','/move')).json();

@@ -136,8 +136,8 @@ class Reference(BaseModel):
 def config():
     p=os.getenv('MAP_CONFIG')
     return json.loads(Path(p).read_text()) if p else {}
-def geom(s,dpi=300):
-    try:return geometry(s.lat,s.lon,s.paper,s.landscape,s.scale,dpi)
+def geom(s,dpi=300,*,require_single_zone=True):
+    try:return geometry(s.lat,s.lon,s.paper,s.landscape,s.scale,dpi,require_single_zone=require_single_zone)
     except ValueError as e:raise HTTPException(422,str(e)) from e
 @app.get('/health')
 def health():return {'status':'ok','version':'0.17.0','remote_enabled':os.getenv('ALLOW_REMOTE')=='1','local_configured':bool(config().get('sources'))}
@@ -287,18 +287,19 @@ def download(s:Sheet,request:Request):return render_request(s,False,request.stat
 from fastapi.staticfiles import StaticFiles
 from pyproj import Transformer
 class Move(Sheet):
+    navigation: bool = False
     east_fraction:float=Field(ge=-2,le=2)
     north_fraction:float=Field(ge=-2,le=2)
 @app.post('/move')
 def move(s:Move):
-    _,_,_,_,sr,b,_,_=geom(s)
+    _,_,_,_,sr,b,_,_=geom(s, require_single_zone=not s.navigation)
     x=(b[0]+b[2])/2+s.east_fraction*(b[2]-b[0]); y=(b[1]+b[3])/2+s.north_fraction*(b[3]-b[1])
     lon,lat=Transformer.from_crs(sr,4326,always_xy=True).transform(x,y)
     try:
-        target=Sheet(**{**s.model_dump(exclude={'east_fraction','north_fraction'}),'lat':lat,'lon':lon})
+        target=Sheet(**{**s.model_dump(exclude={'east_fraction','north_fraction','navigation'}),'lat':lat,'lon':lon})
     except ValidationError as error:
         raise HTTPException(422,'The new map centre is outside the supported area.') from error
-    geom(target)
+    geom(target, require_single_zone=not s.navigation)
     return {'lat':lat,'lon':lon}
 app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
 @app.get('/',include_in_schema=False)
@@ -329,7 +330,7 @@ def navigation_specs(groups):
 @app.get('/navigation/layout', include_in_schema=False)
 def navigation_layout(settings: str = Query(max_length=4096)):
     view = parse_settings(View, settings)
-    _, _, w, h, sr, (west, south, east, north), _, _ = geom(view)
+    _, _, w, h, sr, (west, south, east, north), _, _ = geom(view, require_single_zone=False)
     span = (east - west) * view.zoom
     level = round(math.log2(span / view.width))
     metres_per_tile = 512 * 2**level
@@ -381,7 +382,7 @@ def viewport(s:View,request:Request):
     from PIL import Image,ImageDraw
     if not viewport_lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
-        pw,ph,w,h,sr,b,_,_=geom(s)
+        pw,ph,w,h,sr,b,_,_=geom(s, require_single_zone=not s.navigation)
         x,y=(b[0]+b[2])/2,(b[1]+b[3])/2
         dx,dy=(b[2]-b[0])*s.zoom/2,(b[3]-b[1])*s.zoom/2
         bounds=(x-dx,y-dy,x+dx,y+dy); W=s.width; H=round(W*h/w)
