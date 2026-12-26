@@ -9,10 +9,11 @@ from uuid import uuid4
 from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI,HTTPException,Query,Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from local_layers import ElevationCoverageError
-from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError
+from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError,RenderCancelled,render_cancelled,check_render_cancelled
 from compose_map import compose
 from mgrs_lt import encode,decode,format_centre
 from plus_codes import decode_plus_code
@@ -37,6 +38,7 @@ async def lifespan(app):
 
 app=FastAPI(title='MGRS Maps LT generator',version='0.17.0',lifespan=lifespan)
 lock=threading.BoundedSemaphore(1)
+viewport_lock=threading.BoundedSemaphore(1)
 logger=logging.getLogger('uvicorn.error')
 
 @app.middleware('http')
@@ -158,7 +160,8 @@ def custom_image(s,g):
         if not opacity:continue
         if not available[k]:raise HTTPException(403,'Overlay unavailable: '+k)
         layer=hillshade(g,cfg['dem']) if k=='hillshade' else contours(g,cfg['dem'],s.interval)[0] if k=='contours' else draw_vectors(g,cfg['vector_groups'][k])
-        layer.putalpha(layer.getchannel('A').point(lambda a:round(a*opacity)))
+        if opacity != 1:
+            layer.putalpha(layer.getchannel('A').point(lambda a:round(a*opacity)))
         im=Image.alpha_composite(im,layer)
         attr.append(local_credits.get('dem' if k in ('contours','hillshade') else k,cfg['attribution']))
     return im.convert('RGB'),'; '.join(dict.fromkeys(attr)) or 'Blank background'
@@ -190,6 +193,8 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
             try:
                 margin_image,attr=image(s,(pw,ph,w*(width+2*px)/width,h*(height+2*py)/height,
                     sr,(x0-dx,y0-dy,x1+dx,y1+dy),width+2*px,height+2*py))
+            except RenderCancelled:
+                raise
             except Exception:
                 logger.warning('Surrounding print map failed id=%s',request_id,exc_info=True)
             if margin_image is not None:
@@ -200,9 +205,11 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
             p=Path(d)/'map.pdf'
             source=s.base or s.mode
             year=map_source_year(source,config().get('source_years'))
+            check_render_cancelled()
             if stage:stage("Creating PDF")
             pdf(p,g,s.scale,s.lat,s.lon,source,im,attr,grid=s.grid,source_year=year)
             if preview or full_image or exports:
+                check_render_cancelled()
                 if stage:stage("Creating full-size PNG")
                 import fitz
                 with fitz.open(p) as doc: data=doc[0].get_pixmap(dpi=300 if full_image or exports else 96).tobytes('png')
@@ -217,7 +224,7 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
                 return response
             return Response(p.read_bytes(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store'})
     except (RemoteCoverageError, ElevationCoverageError) as e:raise HTTPException(422,str(e)) from e
-    except HTTPException:raise
+    except (HTTPException, RenderCancelled):raise
     except Exception as e:
         logger.exception('render failure id=%s source=%s preview=%s',request_id,s.base or s.mode,preview)
         raise HTTPException(502,'Map rendering failed') from e
@@ -303,26 +310,26 @@ def navigation_tile(zone, level, x, y, specs_json):
     return output.getvalue()
 
 
-navigation_slots = threading.BoundedSemaphore(2)
+navigation_slots = asyncio.Semaphore(2)
 
 
 @app.get('/navigation/tile/{zone}/{level}/{x}/{y}', include_in_schema=False)
-def navigation_tile_get(zone: int, level: int, x: int, y: int):
+async def navigation_tile_get(zone: int, level: int, x: int, y: int):
     span = 512 * 2**level if 1 <= level <= 8 else 0
     if zone not in (34, 35) or not span or not 150_000 - span <= x * span <= 850_000 or not 5_700_000 <= -y * span <= 6_500_000 + span:
         raise HTTPException(404, 'Tile outside the supported area')
     specs = navigation_specs(config().get('vector_groups', {}))
     if not specs:
         raise HTTPException(503, 'Local navigation tiles unavailable')
-    with navigation_slots:
-        content = navigation_tile(zone, level, x, y, json.dumps(specs, sort_keys=True))
+    async with navigation_slots:
+        content = await run_in_threadpool(navigation_tile, zone, level, x, y, json.dumps(specs, sort_keys=True))
     return Response(content, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300'})
 
 
 @app.post('/viewport')
 def viewport(s:View,request:Request):
     from PIL import Image,ImageDraw
-    if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
+    if not viewport_lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
         pw,ph,w,h,sr,b,_,_=geom(s)
         x,y=(b[0]+b[2])/2,(b[1]+b[3])/2
@@ -357,11 +364,11 @@ def viewport(s:View,request:Request):
         if attr:d.text((8,H-18),attr.encode('ascii','replace').decode(),fill='black')
         buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
     except (RemoteCoverageError, ElevationCoverageError) as e:raise HTTPException(422,str(e)) from e
-    except HTTPException:raise
+    except (HTTPException, RenderCancelled):raise
     except Exception as e:
         logger.exception('viewport failure id=%s source=%s',request.state.request_id,s.base or s.mode)
         raise HTTPException(502,'Viewport rendering failed') from e
-    finally:lock.release()
+    finally:viewport_lock.release()
 
 # Read-only browser routes for preview transports that decline POST.
 class PlusCodeLookup(Coordinate):
@@ -421,6 +428,9 @@ def viewport_get(request:Request,settings:str=Query(max_length=4096)):
 jobs={}
 jobs_lock=threading.Lock()
 executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-render')
+viewport_executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-viewport')
+MAX_RESULT_BYTES=96*1024*1024
+MAX_JOBS=24
 CHUNK_SIZE=96*1024
 JOB_TTL=180
 PDF_JOB_TTL=900
@@ -431,6 +441,20 @@ def expire_render_jobs(now):
     for key,job in list(jobs.items()):
         finished=job.get('finished')
         if finished is not None and now-finished>=job['ttl']:
+            del jobs[key]
+
+
+def result_bytes(job):
+    return sum(len(job.get(key) or b'') for key in ('body', 'print_margin', 'print_pdf'))
+
+
+def trim_finished_jobs(reserved_slots=0):
+    retained = sum(map(result_bytes, jobs.values()))
+    for key, job in sorted(jobs.items(), key=lambda item: item[1].get('finished', float('inf'))):
+        if len(jobs) + reserved_slots <= MAX_JOBS and retained <= MAX_RESULT_BYTES:
+            break
+        if 'finished' in job:
+            retained -= result_bytes(job)
             del jobs[key]
 
 
@@ -445,10 +469,10 @@ def cleanup_render_jobs(payload:RenderCleanup):
             job=jobs.get(key)
             if job is None or not compare_digest(job['cleanup_token'],token.encode()):
                 continue
-            if 'finished' in job:
+            if 'finished' in job or job['future'].cancel():
                 del jobs[key]
             else:
-                job['discard']=True
+                job['cancel'].set()
     return Response(status_code=204,headers={'Cache-Control':'no-store'})
 
 
@@ -456,7 +480,7 @@ def render_job(job_id,kind,settings,request):
     source=settings.base or settings.mode
     started=time.perf_counter()
     with jobs_lock:
-        if jobs[job_id].get('discard'):
+        if jobs[job_id]['cancel'].is_set():
             del jobs[job_id]
             return
 
@@ -464,7 +488,11 @@ def render_job(job_id,kind,settings,request):
         with jobs_lock:
             jobs[job_id]['stage']=message
 
+    with jobs_lock:
+        cancellation = jobs[job_id]['cancel']
+    token = render_cancelled.set(cancellation)
     try:
+        check_render_cancelled()
         if kind=='viewport':
             response=viewport(settings,request)
         else:
@@ -475,16 +503,23 @@ def render_job(job_id,kind,settings,request):
         if kind=='preview':
             result['sheet']=sheet(settings)
             result['print_margin']=getattr(response,'print_margin',None)
+    except RenderCancelled:
+        result={'detail':'Map rendering cancelled','status':409}
     except HTTPException as error:
         result={'detail':error.detail,'status':error.status_code}
     except Exception:
         logger.exception('map job failure id=%s kind=%s source=%s',job_id,kind,source)
         result={'detail':'Map rendering failed','status':502}
+    finally:
+        render_cancelled.reset(token)
     with jobs_lock:
-        if jobs[job_id].get('discard'):
+        if cancellation.is_set():
             del jobs[job_id]
         else:
+            if result_bytes(result) > MAX_RESULT_BYTES:
+                result = {'detail':'Generated map exceeds the result memory limit','status':507}
             jobs[job_id].update(result,finished=time.monotonic())
+            trim_finished_jobs()
     logger.info('map job id=%s kind=%s source=%s status=%s ms=%.0f',
                 job_id,kind,source,result['status'],(time.perf_counter()-started)*1000)
 
@@ -497,23 +532,16 @@ def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4
     job_id=request.state.request_id
     with jobs_lock:
         expire_render_jobs(time.monotonic())
-        if sum('finished' not in job for job in jobs.values())>=2:
+        queue = 'viewport' if kind == 'viewport' else 'print'
+        if sum(job['queue'] == queue and 'finished' not in job for job in jobs.values()) >= 2:
             raise HTTPException(429,'Map renderer is busy. Try again shortly.')
-        # Bound retained raster/PDF results on this single-user LarkBox.
-        def retained_bytes(job):
-            return len(job.get('body',b''))+len(job.get('print_margin') or b'')+len(job.get('print_pdf') or b'')
-
-        retained=sum(map(retained_bytes,jobs.values()))
-        for key in list(jobs):
-            if len(jobs)<24 and retained<=96*1024*1024:
-                break
-            if 'finished' in jobs[key]:
-                retained-=retained_bytes(jobs[key])
-                del jobs[key]
+        trim_finished_jobs(reserved_slots=1)
         cleanup_token=token_urlsafe(24)
         jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,
-                      'stage':'Waiting for renderer','cleanup_token':cleanup_token.encode()}
-        executor.submit(render_job,job_id,kind,parsed,request)
+                      'stage':'Waiting for renderer','cleanup_token':cleanup_token.encode(),
+                      'queue':queue,'cancel':threading.Event()}
+        worker = viewport_executor if kind == 'viewport' else executor
+        jobs[job_id]['future'] = worker.submit(render_job,job_id,kind,parsed,request)
     return JSONResponse({'job':job_id,'cleanup_token':cleanup_token},status_code=202,headers={'Cache-Control':'no-store'})
 
 
