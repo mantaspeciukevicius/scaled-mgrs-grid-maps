@@ -130,6 +130,7 @@ expiry still applies. Files saved to your device are yours to keep.
 python -m pip install -r requirements-test.txt
 python -m pytest -q
 python smoke_http.py
+python verify_release.py --sample
 python validate_local_print.py --out validation/maps
 python validate_geoportal_print.py
 ```
@@ -147,4 +148,5 @@ Navigation uses cached local OpenStreetMap tiles and preloads surrounding areas.
 Physical printer calibration remains pending. The app rejects print sheets
 that cross a UTM zone boundary.
 
-See [CHANGELOG.md](CHANGELOG.md) for the development history.
+See [Release verification](RELEASE_VERIFICATION.md) for LarkBox timings and
+[CHANGELOG.md](CHANGELOG.md) for the development history.
