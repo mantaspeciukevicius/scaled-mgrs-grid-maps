@@ -113,3 +113,5 @@
 - Repeat easting labels on the bottom edge and northing labels on the right edge, above and beside the print footer.
 
 - Put TOP50LKS first and select Topographic by default when available. Mark the required fields and use a spaced 10 m MGRS reference below the preview.
+
+- Number the preview and export actions, match their colors and style the ready PNG link as a compact button.
