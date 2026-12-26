@@ -19,6 +19,12 @@ REMOTE_CREDITS={
     'detail':'Geoportal.lt / SSVA, GRPK',
 }
 
+def map_source_year(source, configured=None):
+    if configured is not None and source in configured:
+        return configured[source]
+    return '2024–2026' if source in ('aerial','hybrid') else None
+
+
 class RemoteCoverageError(RuntimeError):
     pass
 
@@ -88,7 +94,7 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
     if image:draw_north_reference(c,(pw-10)*mm,(6 if grid else 7)*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
-    year=source_year or ('2024–2026' if service in ('aerial','hybrid') else None)
+    year=source_year or map_source_year(service)
     edition=f' | Map year: {year}' if image and year else ''
     footer_width=(w-77 if image else w)*mm
     centre_mgrs=format_centre(lat,lon)
