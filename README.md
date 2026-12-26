@@ -17,7 +17,7 @@ Cloudflare may ask you to complete a browser check.
    Custom overlays and saved configurations are available in this step.
 3. **Preview and download.** Choose paper, orientation, and scale. The browser
    defaults to 1:50,000. Drag the preview to fine-tune the centre, then select
-   **Prepare PNG and PDF**. The download links appear after both files are ready.
+   **Prepare PDF and PNG**. The download links appear after both files are ready.
    Print the PDF at actual size (100%) and
    measure the calibration ruler. A kilometre measures 20 mm at 1:50,000 or
    40 mm at 1:25,000.
