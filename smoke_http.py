@@ -1,6 +1,6 @@
 """Exercise a running application over HTTP, not an in-process test client."""
 import argparse,json,urllib.request,urllib.error
-import fitz
+import pymupdf
 
 def main():
  p=argparse.ArgumentParser();p.add_argument('--url',default='http://127.0.0.1:8769');a=p.parse_args()
@@ -14,7 +14,7 @@ def main():
   for land in [False,True]:
    for scale in [25000,50000]:
     s=dict(paper=paper,landscape=land,scale=scale,mode='calibration');meta=json.loads(call('/sheet',s)); data=call('/pdf',s)
-    with fitz.open(stream=data,filetype='pdf') as d:
+    with pymupdf.open(stream=data,filetype='pdf') as d:
      assert len(d)==1; assert all(abs(x*25.4/72-y)<.02 for x,y in zip((d[0].rect.width,d[0].rect.height),meta['paper_mm']))
      assert 'CALIBRATION ONLY' in d[0].get_text()
     print('PASS PDF',paper,land,scale)

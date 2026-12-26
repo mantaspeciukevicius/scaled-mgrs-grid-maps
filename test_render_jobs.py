@@ -1,3 +1,4 @@
+import base64
 import json
 from threading import Event
 from time import monotonic, sleep
@@ -5,6 +6,7 @@ from time import monotonic, sleep
 from fastapi.testclient import TestClient
 
 import api
+import render_jobs
 
 
 def test_print_queue_cancellation_and_parallel_viewport(monkeypatch):
@@ -22,7 +24,7 @@ def test_print_queue_cancellation_and_parallel_viewport(monkeypatch):
 
     monkeypatch.setattr(api, 'render_request', slow_print)
     monkeypatch.setattr(api, 'viewport', lambda *_: api.Response(b'image', media_type='image/png'))
-    monkeypatch.setattr(api, 'jobs', {})
+    monkeypatch.setattr(render_jobs, 'jobs', {})
 
     with TestClient(api.app) as client:
         def start(kind):
@@ -60,7 +62,54 @@ def test_print_queue_cancellation_and_parallel_viewport(monkeypatch):
 def test_retention_evicts_old_results_before_pending_jobs(monkeypatch):
     jobs = {'pending': {}, 'new': {'finished': 3, 'body': b'456'},
             'old': {'finished': 1, 'body': b'123'}}
-    monkeypatch.setattr(api, 'MAX_RESULT_BYTES', 5)
-    monkeypatch.setattr(api, 'jobs', jobs)
-    api.trim_finished_jobs()
+    monkeypatch.setattr(render_jobs, 'MAX_RESULT_BYTES', 5)
+    monkeypatch.setattr(render_jobs, 'jobs', jobs)
+    render_jobs.trim_finished_jobs()
     assert set(jobs) == {'pending', 'new'}
+
+
+def test_export_delivery_and_expiry(monkeypatch):
+    job_id = '123456789abc'
+    image = b'x' * render_jobs.CHUNK_SIZE + b'y'
+    pdf = b'%PDF-1.4'
+    job = {
+        'finished': monotonic(),
+        'ttl': 60,
+        'status': 200,
+        'body': image,
+        'print_pdf': pdf,
+        'media_type': 'image/png',
+        'full_image': True,
+        'cleanup_token': b'valid-token',
+    }
+    monkeypatch.setattr(render_jobs, 'jobs', {job_id: job})
+    result = f'/map-render/result/{job_id}'
+    files = f'/print-file/{job_id}'
+    with TestClient(api.app) as client:
+        status = client.get(result).json()
+        assert status['state'] == 'ready' and status['parts'] == 2
+        assert 0 < status['expires_in'] <= 60
+        assert base64.b64decode(client.get(result + '/part/1').json()['data']) == b'y'
+        assert base64.b64decode(client.get(result + '/slice/0/4/retry').json()['data']) == b'xxxx'
+        assert client.get(result + '/part/2').status_code == 416
+        assert client.get(result + f'/slice/{len(image)}/4/retry').status_code == 416
+        assert client.get(files + '/map.png').content == image
+        attachment = client.get(files + '/map.pdf')
+        assert attachment.content == pdf
+        assert attachment.headers['content-disposition'].startswith('attachment')
+
+        assert client.post('/map-render/cleanup', json={'tokens': {job_id: 'wrong-token'}}).status_code == 204
+        assert client.get(result).status_code == 200
+
+        job['finished'] -= 61
+        assert client.get(files + '/map.pdf').status_code == 404
+        assert client.get(files + '/map.png').status_code == 404
+        assert client.get(result).status_code == 404
+
+
+def test_expired_render_failure_returns_not_found(monkeypatch):
+    job_id = 'abcdef123456'
+    job = {'finished': monotonic()-61, 'ttl': 60, 'status': 502, 'detail': 'Provider error'}
+    monkeypatch.setattr(render_jobs, 'jobs', {job_id: job})
+    with TestClient(api.app) as client:
+        assert client.get(f'/print-file/{job_id}/map.pdf').status_code == 404
