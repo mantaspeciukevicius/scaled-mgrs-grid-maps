@@ -315,6 +315,10 @@ async function locatePlusCode() {
     matches.hidden=false;
 }
 
+$('location-help-open').onclick=event=>{
+    event.currentTarget.focus();
+    $('location-help').showModal();
+};
 $('searchplus').onclick=()=>task(locatePlusCode);
 $('pluscode').onkeydown=event=>{
     if(event.key==='Enter'&&!event.isComposing){

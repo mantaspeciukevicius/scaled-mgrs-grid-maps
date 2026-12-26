@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>MGRS Maps LT generator</title>
-  <link rel="stylesheet" href="/static/style.css?v=frame-zoom-v28">
-  <script defer src="/static/app.js?v=frame-zoom-v28"></script>
+  <link rel="stylesheet" href="/static/style.css?v=location-help-v29">
+  <script defer src="/static/app.js?v=location-help-v29"></script>
 </head>
 <body>
   <header class="site-header"><h1>MGRS Maps LT generator</h1><span id="health">Connecting…</span></header>
@@ -15,7 +15,10 @@
         <h2 id="area-heading"><span class="step-number">1</span> Choose your area</h2>
         <p class="step-intro">Find a town or paste coordinates, a Plus Code (from Google Maps) or an MGRS reference. You can also drag the map.</p>
         <div class="area-controls">
-          <div class="location-search"><label>Find a location<input id="pluscode" type="text" maxlength="180" autocomplete="off" spellcheck="false" placeholder="Town, Plus Code, MGRS, or coordinates"></label><button type="button" id="searchplus">Find location</button></div><div id="placematches" hidden aria-label="Matching places"></div>
+          <div class="location-search">
+            <div class="location-input">
+              <div class="location-label"><label for="pluscode">Find a location</label><button type="button" id="location-help-open" aria-label="Where to find coordinates and Plus Codes in Google Maps" aria-haspopup="dialog">?</button></div>
+              <input id="pluscode" type="text" maxlength="180" autocomplete="off" spellcheck="false" placeholder="Town, Plus Code, MGRS, or coordinates"></div><button type="button" id="searchplus">Find location</button></div><div id="placematches" hidden aria-label="Matching places"></div>
           <p id="locationstatus" role="status" data-coordinates="54.68720, 25.27970">Print centre: Vilnius (54.68720, 25.27970)</p>
           <details><summary>Latitude, longitude and MGRS controls</summary><label>Latitude<input id="lat" type="number" step="any" value="54.6872" required></label><label>Longitude<input id="lon" type="number" step="any" value="25.2797" required></label><label>MGRS search<input id="mgrs" placeholder="35U LA …"></label><button type="button" id="search">Locate MGRS</button></details>
         </div>
@@ -56,7 +59,20 @@
       </section>
     </form>
   </main>
-  <footer class="map-diagnostics">
+  <dialog id="location-help" aria-labelledby="location-help-title">
+  <div class="location-help-header">
+    <h2 id="location-help-title">Find a location in Google Maps</h2>
+    <form method="dialog"><button type="submit" class="location-help-close">Close</button></form>
+  </div>
+  <p class="hint">Drop a pin, open its details, then copy either highlighted value into Find a location.</p>
+  <figure class="location-example">
+    <img src="/static/google-maps-location-example.jpg" width="686" height="1280" loading="lazy"
+         alt="Google Maps dropped pin near Trakai. Plus Code JWJR+CHM Trakai. Coordinates 54.6310894, 24.9414090.">
+    <span class="location-example-box location-example-plus"><span>Plus Code</span></span>
+    <span class="location-example-box location-example-coordinates"><span>Coordinates</span></span>
+  </figure>
+</dialog>
+<footer class="map-diagnostics">
 <details id="sourcechecks">
 <summary>Map source checks</summary>
 <p>Check whether each source can render at the current print centre.</p>
@@ -73,4 +89,5 @@
     <li>Copernicus DEM — elevation for contours and hillshade around Vilnius and Labanoras.</li>
   </ul>
 </details>
+<p class="hint"><a href="https://github.com/mantaspeciukevicius/scaled-mgrs-grid-maps">View project on GitHub</a></p>
 </footer><!--STARTUP_MAP--></body></html>
