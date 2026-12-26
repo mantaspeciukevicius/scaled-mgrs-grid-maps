@@ -129,3 +129,5 @@
 - Add an annotated Google Maps location-help dialog and a link to the project below the map sources.
 
 - Replace expanded coordinate controls with a live two-way MGRS converter below the print workflow.
+
+- Highlight the preview action when settings are valid and show export preparation after the preview is generated.

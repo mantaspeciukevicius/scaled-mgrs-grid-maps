@@ -134,3 +134,16 @@ button.location-help-close:hover { background: #ffa4ab; }
 @media (prefers-reduced-motion: reduce) {
     .loading-dots::after { animation: none; }
 }
+
+#updatepreview.preview-next {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    animation: preview-attention 2s ease-out 3;
+}
+@keyframes preview-attention {
+    0% { box-shadow: 0 0 0 1px #9de3c0a0; }
+    75%, 100% { box-shadow: 0 0 0 9px #9de3c000; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #updatepreview.preview-next { animation: none; }
+}

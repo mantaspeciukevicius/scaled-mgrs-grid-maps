@@ -227,9 +227,10 @@ async function task(fn) {
     for(const button of cancelButtons)button.hidden=false;
     $('status').textContent='Working…';
     $('status').classList.add('loading-dots');
+    syncPreviewAction();
     try {
         await fn();
-        $('status').textContent=controller.signal.aborted?'Stopped.':'Ready';
+        $('status').textContent=controller.signal.aborted?'Stopped.':'';
     }catch(error){
         $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
     }finally{
@@ -238,6 +239,7 @@ async function task(fn) {
         busy=false;
         for(const button of cancelButtons)button.hidden=true;
         for(const button of buttons)button.disabled=false;
+        syncPreviewAction();
         if(printViewportPending)queueMicrotask(refreshPrintViewport);
     }
 }
@@ -252,7 +254,10 @@ function clearPrintImage() {
 }
 
 async function preview(p=payload()) {
-    if(p.overlays?.contours)$('contours').checked=true;
+    if(p.overlays?.contours){
+        $('contours').checked=true;
+        p={...p,contours:true};
+    }
     syncContourInterval();
     if(!$('base').value)throw Error('Choose a map source in step 2.');
     if(!$('style').value)throw Error('Choose a print style in step 2.');
@@ -260,7 +265,6 @@ async function preview(p=payload()) {
     const s=await paintMap($('preview'),'preview',p);
     showCentre(p.lat,p.lon);
     last=p;
-    $('previewprompt').hidden=true;
     clearExportLinks();
     preparePrintDrag(s);
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
@@ -374,13 +378,32 @@ $('pluscode').onkeydown=event=>{
         task(locatePlusCode);
     }
 };
+function previewIsCurrent() {
+    return last!==null && !$('preview').hidden && JSON.stringify(last)===JSON.stringify(payload());
+}
+
+function syncPreviewAction() {
+    const form=$('settings');
+    const button=$('updatepreview');
+    const prompt=$('previewprompt');
+    const valid=form.matches(':valid')&&!$('base').selectedOptions[0]?.disabled
+        &&!$('style').selectedOptions[0]?.disabled;
+    const current=valid&&previewIsCurrent();
+    button.disabled=busy||!valid;
+    button.classList.toggle('preview-next',valid&&!busy&&!current);
+    button.textContent=last?'1. Update preview':'1. Generate preview';
+    prompt.hidden=busy||current;
+    prompt.textContent=valid?'Select button 1 to see your map.':'Choose a map source and print style in step 2.';
+    $('preparefiles').hidden=!current||!$('download').hidden||!$('exportprogress').hidden;
+}
+
 function clearExportLinks() {
     $('pdfhint').hidden=true;
     for(const id of ['fullimage','directpdf','download']){
         $(id).hidden=true;
         $(id).removeAttribute('href');
     }
-    $('preparefiles').hidden=false;
+    syncPreviewAction();
 }
 
 function contourOverlayControl() {
@@ -409,7 +432,7 @@ $('settings').addEventListener('change',event=>{
 });
 
 $('preparefiles').onclick=()=>{
-    if(!$('settings').reportValidity())return;
+    if(!previewIsCurrent())return;
     task(async()=>{
         const settings=payload();
         clearExportLinks();
@@ -417,8 +440,6 @@ $('preparefiles').onclick=()=>{
         $('exportprogress').hidden=false;
         $('exportstage').textContent='Preparing print files…';
         try{
-            if(!last||JSON.stringify(last)!==JSON.stringify(settings))await preview(settings);
-            $('preparefiles').hidden=true;
             const start=()=>request(`/map-render/start/exports/${newAttempt()}`,settings,'application/json','/pdf');
             const response=await start().catch(error=>{
                 if(!error.gatewayBlocked)throw error;
@@ -599,7 +620,7 @@ function saved(){try{return JSON.parse(localStorage.getItem(presetKey)||'{}');}c
 function refreshPresets(){ $('preset').replaceChildren(new Option('Select saved configuration',''));for(const n of Object.keys(saved()))$('preset').add(new Option(n,n));}
 $('savepreset').onclick=()=>{const n=prompt('Configuration name');if(!n||!n.trim())return;const all=saved();Object.defineProperty(all,n.trim(),{value:payload(),enumerable:true,configurable:true,writable:true});localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();$('preset').value=n.trim();};
 $('deletepreset').onclick=()=>{const all=saved();delete all[$('preset').value];localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();};
-$('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(const k of ['lat','lon','paper','scale','mode','interval'])$(k).value=p[k];$('orientation').value=p.landscape?'landscape':'portrait';$('contours').checked=p.contours;$('grid').checked=p.grid!==false;$('style').value='custom';$('base').value=p.base||'legacy';for(const e of document.querySelectorAll('#overlays input[type=checkbox]')){e.checked=!e.disabled&&Object.hasOwn(p.overlays||{},e.value);if(e.checked)$(e.value+'-opacity').value=p.overlays[e.value]*100;}if(!$('base').value||$('base').selectedOptions[0]?.disabled){$('status').textContent='Saved base unavailable';return;}task(()=>preview());};
+$('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(const k of ['lat','lon','paper','scale','mode','interval'])$(k).value=p[k];$('orientation').value=p.landscape?'landscape':'portrait';$('contours').checked=p.contours;$('grid').checked=p.grid!==false;$('style').value='custom';$('base').value=p.base||'legacy';for(const e of document.querySelectorAll('#overlays input[type=checkbox]')){e.checked=!e.disabled&&Object.hasOwn(p.overlays||{},e.value);if(e.checked)$(e.value+'-opacity').value=p.overlays[e.value]*100;}if(!$('base').value||$('base').selectedOptions[0]?.disabled){$('status').textContent='Saved base unavailable';return;}last=null;clearPrintImage();syncContourInterval();task(()=>workspace());};
 refreshPresets();
 const view=$('viewport');
 const viewImage=$('viewimage');
@@ -769,16 +790,16 @@ $('style').onchange=()=>{
     }
     $('contours').checked=!!contourOverlayControl()?.checked;
     syncContourInterval();
-    task(()=>preview());
+    clearExportLinks();
 };
 
 $('base').onchange=()=>{
     $('style').value='';
-    clearPrintImage();
     last=null;
+    clearPrintImage();
     $('summary').textContent='Choose a print style for this source.';
-    $('previewprompt').textContent='Choose a print style in step 2 to update the preview.';
     updateStyles();
+    syncPreviewAction();
 };
 
 async function checkSources() {
@@ -844,7 +865,7 @@ function updateStyles(){
 
 Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
     updateStyles();
-    if($('style').value)$('previewprompt').textContent='Select Update preview to see your print sheet.';
+    syncPreviewAction();
     return task(async()=>{
         if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(navigationSettings(payload()))){
             await workspace();
