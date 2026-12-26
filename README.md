@@ -82,7 +82,8 @@ authenticated tunnel. The app has no built-in authentication.
 
 ### Configure local data
 
-Install `requirements.txt` in a Python virtual environment. For a Geofabrik
+Install `requirements.txt` in a Python 3.12 virtual environment.
+`requirements-lock.txt` records the runtime package versions tested on LarkBox. For a Geofabrik
 GeoPackage already downloaded to `data/pilot`:
 
 ```bash
@@ -126,14 +127,14 @@ expiry still applies. Files saved to your device are yours to keep.
 ## Verify and troubleshoot
 
 ```bash
+python -m pip install -r requirements-test.txt
 python -m pytest -q
 python smoke_http.py
 python validate_local_print.py --out validation/maps
 python validate_geoportal_print.py
 ```
 
-Run the live Geoportal check with an approved local configuration. The optional
-`mgrs` package enables independent MGRS comparisons. Browser tests use an
+Run the live Geoportal check with an approved local configuration. The test requirements include the independent `mgrs` implementation. Browser tests use an
 isolated Chromium session on CDP port 19322. The
 `--restricted-preview` option in `browser_smoke.mjs` tests delivery through
 a proxy that blocks binary map responses.
@@ -142,8 +143,8 @@ Open **Map source checks** to test the enabled sources at the current centre.
 Filter `docker compose logs maps` by the job ID shown beside a failed render.
 The app logs source, status, and timing for render jobs.
 
-Navigation still refreshes a lightweight viewport after a gesture.
-Continuous tiles and physical printer calibration remain pending. A print
-sheet crossing a UTM zone boundary is rejected.
+Navigation uses cached local OpenStreetMap tiles and preloads surrounding areas.
+Physical printer calibration remains pending. The app rejects print sheets
+that cross a UTM zone boundary.
 
 See [CHANGELOG.md](CHANGELOG.md) for the development history.

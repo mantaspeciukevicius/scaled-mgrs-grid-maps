@@ -1,5 +1,9 @@
 # Development changelog
 
+## Render and navigation maintenance
+
+- Moved render queues and result delivery into a dedicated API module and separated the browser navigation tile code. Recorded verified runtime dependency versions and added a test dependency list.
+
 ## Mobile map controls
 
 - Added pinch-to-zoom without changing print scale, refreshed navigation after moving the print preview, and kept map controls available during file preparation. Added map loading badges and an expiry notice for download links.
