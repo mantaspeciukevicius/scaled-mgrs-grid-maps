@@ -7,6 +7,7 @@ COPY requirements.txt requirements-lock.txt ./
 RUN pip install --only-binary=:all: --no-binary=openlocationcode -r requirements.txt && groupadd -g 10001 maps && useradd -u 10001 -g maps -M maps
 COPY *.py ./
 COPY static ./static
+RUN install -d -o 10001 -g 10001 /var/log/map-studio
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn","api:app","--host","0.0.0.0","--port","8000","--workers","1","--no-access-log"]

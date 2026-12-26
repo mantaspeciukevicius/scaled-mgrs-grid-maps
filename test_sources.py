@@ -28,3 +28,23 @@ class Sources(unittest.TestCase):
    self.assertEqual(image.getpixel((0,0)),(80,120,40))
    self.assertEqual(credit,'GRPK CC BY 4.0')
    draw.assert_called_once()
+
+
+def test_topographic_base_ignores_extra_contours(monkeypatch):
+    import api
+
+    received = []
+
+    def spy(settings, geometry):
+        received.append(settings)
+        return None, None
+
+    monkeypatch.setattr(api, 'custom_image', spy)
+    for base in ('topo', 'osm'):
+        api.image(api.Sheet(base=base, contours=True, overlays={'contours': .8, 'hillshade': .4}), None)
+    topo, osm = received
+    assert not topo.contours and topo.overlays == {'hillshade': .4}
+    assert osm.contours and osm.overlays == {'contours': .8, 'hillshade': .4}
+    bases = {base['id']: base for base in api.sources()['bases']}
+    assert bases['topo']['includes_contours']
+    assert not bases['detail']['includes_contours'] and not bases['osm']['includes_contours']

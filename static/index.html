@@ -17,7 +17,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/static/style.css?v=mobile-controls-v37">
   <script defer src="/static/navigation_tiles.js?v=modules-v38"></script>
-  <script defer src="/static/app.js?v=terrain-retry-v39"></script>
+  <script defer src="/static/app.js?v=source-contours-v40"></script>
 </head>
 <body>
   <header class="site-header"><h1>MGRS Maps LT generator</h1><span id="health">Connecting…</span></header>
@@ -47,7 +47,7 @@
         <h2 id="print-heading"><span class="step-number">3</span> Preview and download</h2>
         <div class="print-layout">
           <div class="print-settings">
-            <div class="field-grid"><label>Paper<select id="paper"><option>A4</option><option>A3</option></select></label><label>Orientation<select id="orientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label><label>Scale<select id="scale"><option value="25000">1:25,000</option><option value="50000" selected>1:50,000</option></select></label><div class="contour-row"><label class="check"><input type="checkbox" id="contours"> Elevation contours</label><label id="contour-interval" hidden>Elevation contour interval (m)<select id="interval"><option>5</option><option selected>10</option><option>20</option></select></label></div><label class="check"><input type="checkbox" id="grid" checked> 1 km MGRS grid</label></div>
+            <div class="field-grid"><label>Paper<select id="paper"><option>A4</option><option>A3</option></select></label><label>Orientation<select id="orientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label><label>Scale<select id="scale"><option value="25000">1:25,000</option><option value="50000" selected>1:50,000</option></select></label><div id="contour-row" class="contour-row" hidden><label class="check"><input type="checkbox" id="contours"> Elevation contours</label><label id="contour-interval" hidden>Elevation contour interval (m)<select id="interval"><option>5</option><option selected>10</option><option>20</option></select></label></div><label class="check"><input type="checkbox" id="grid" checked> 1 km MGRS grid</label></div>
             <button type="submit" id="updatepreview" aria-describedby="previewprompt">1. Generate preview</button>
             <p id="previewprompt" class="hint" hidden></p>
             <p id="status" role="status" aria-live="polite"></p>

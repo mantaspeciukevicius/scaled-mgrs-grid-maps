@@ -18,6 +18,7 @@ from plus_codes import decode_plus_code
 from place_search import load_places, search_places
 from render_jobs import expire_render_jobs, job_router, jobs_lock
 
+from user_error_log import close_error_log, error_log, open_error_log
 from magnetic_model import refresh_magnetic_model
 
 
@@ -40,6 +41,7 @@ async def reap_render_jobs():
 
 @asynccontextmanager
 async def lifespan(app):
+    error_handler = open_error_log(os.getenv('MAP_ERROR_LOG_DIR'))
     tasks = [asyncio.create_task(reap_render_jobs()), asyncio.create_task(refresh_magnetic_models())]
     try:
         yield
@@ -49,6 +51,7 @@ async def lifespan(app):
         for task in tasks:
             with suppress(asyncio.CancelledError):
                 await task
+        close_error_log(error_handler)
 
 
 app=FastAPI(title='MGRS Maps LT generator',version='0.17.0',lifespan=lifespan)
@@ -70,10 +73,29 @@ async def log_request(request:Request,call_next):
         return response
     finally:
         path=request.url.path
+        if status >= 400 and path != '/client-error':
+            route = getattr(request.scope.get('route'), 'path', '<unmatched>')
+            error_log.warning('http request=%s method=%s route=%s status=%s',
+                              request_id, request.method, route, status)
         if status>=400 or (path!='/health' and not path.startswith('/map-render/result/')):
             logger.info('request id=%s method=%s path=%s status=%s ms=%.0f',
                         request_id,request.method,request.url.path,status,
                         (time.perf_counter()-started)*1000)
+
+class ClientError(BaseModel):
+    category: Literal['http','network','timeout','content-type','decode','ui','script',
+                      'wrong-slice','delivery-blocked','wrong-part','invalid-result']
+    request_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{12}$')
+    job_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{12}$')
+    status: int | None = Field(default=None, ge=100, le=599)
+
+
+@app.post('/client-error', include_in_schema=False)
+def record_client_error(event: ClientError):
+    error_log.warning('browser category=%s status=%s request=%s job=%s',
+                      event.category, event.status, event.request_id, event.job_id)
+    return Response(status_code=204)
+
 
 def parse_settings(model,settings):
     try:
@@ -82,6 +104,7 @@ def parse_settings(model,settings):
         raise HTTPException(422,error.errors(include_input=False,include_context=False,
                                              include_url=False)) from error
 
+BASES_WITH_CONTOURS = frozenset({'topo'})
 LOCAL_BASES={'osm':'osm','grpk_local':'grpk'}
 OVERLAY_ORDER=('grpk','osm','forest','wetlands','compartments','water','hillshade',
                'contours','buildings','roads','tracks','forest_boundaries','forest_lines','names')
@@ -146,6 +169,7 @@ def sources():
         for key in OVERLAY_ORDER
     ]
     for base in bases:
+        base['includes_contours'] = base['id'] in BASES_WITH_CONTOURS
         year=map_source_year(base['id'],cfg.get('source_years'))
         if year:base['year']=year
     return {'bases':bases,'overlays':overlays}
@@ -181,6 +205,11 @@ def custom_image(s,g):
         attr.append(local_credits.get('dem' if k in ('contours','hillshade') else k,cfg['attribution']))
     return im.convert('RGB'),'; '.join(dict.fromkeys(attr)) or 'Blank background'
 def image(s,g):
+    if (s.base or s.mode) in BASES_WITH_CONTOURS:
+        s = s.model_copy(update={
+            'contours': False,
+            'overlays': {key: value for key, value in s.overlays.items() if key != 'contours'},
+        })
     if s.base is not None:return custom_image(s,g)
     if s.mode=='calibration':return None,None
     cfg=config(); remote=s.mode in ('aerial','topo','detail','hybrid')
