@@ -121,3 +121,5 @@
 - Sweep expired render jobs in the background and request early cleanup when the map tab closes or leaves the page.
 
 - Add a north-up table of the 100 km MGRS squares in the upper print margin, including both latitude-band codes where needed.
+
+- Rename the app to MGRS Maps LT generator and resize the navigation print rectangle when paper, orientation or scale changes.

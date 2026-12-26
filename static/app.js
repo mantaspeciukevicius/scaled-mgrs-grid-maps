@@ -18,7 +18,7 @@ function requestUrl(path,data) {
 
 function diagnostic(path,type,response,detail,source,job) {
     const id=response?.headers.get('X-Request-ID');
-    console.error('Map Print Studio', {path,type,source,status:response?.status,requestId:id,job});
+    console.error('MGRS Maps LT generator', {path,type,source,status:response?.status,requestId:id,job});
     const status=response? ` (HTTP ${response.status}${id?`, request ${id}`:''})`:'';
     const error=new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
     error.gatewayBlocked=response?.status===403&&!id;
@@ -350,6 +350,9 @@ $('settings').addEventListener('change',event=>{
     if(event.target.matches('#lat,#lon,#paper,#orientation,#scale,#contours,#grid,#interval,#base,#style,#overlays input')){
         clearExportLinks();
     }
+    if(viewLast&&event.target.matches('#paper,#orientation,#scale')){
+        setPrintRectangle(viewZoom);
+    }
 });
 
 $('preparefiles').onclick=()=>{
@@ -549,10 +552,18 @@ const view=$('viewport');
 const viewImage=$('viewimage');
 let viewZoom=2,viewLast=null,viewStart=null,zoomTimer=null;
 
+function printDimensions(settings) {
+    const paper=settings.paper==='A3'?[297,420]:[210,297];
+    if(settings.landscape)paper.reverse();
+    return [(paper[0]-20)*settings.scale,(paper[1]-30)*settings.scale];
+}
+
 function setPrintRectangle(zoom) {
-    const pct=100/zoom;
-    $('printrect').style.width=pct+'%';
-    $('printrect').style.height=pct+'%';
+    if(!viewLast)return;
+    const [viewWidth,viewHeight]=printDimensions(viewLast.p);
+    const [printWidth,printHeight]=printDimensions(payload());
+    $('printrect').style.width=100*printWidth/(viewWidth*zoom)+'%';
+    $('printrect').style.height=100*printHeight/(viewHeight*zoom)+'%';
 }
 
 function navigationSettings(p) {
@@ -757,7 +768,7 @@ const startupReady=startup?paint(viewImage,new Blob(
     $('viewstatus').textContent='';
     $('summary').textContent='Select Update preview to render the print sheet.';
 }).catch(()=>{
-    console.warn('Map Print Studio: startup image could not be decoded');
+    console.warn('MGRS Maps LT generator: startup image could not be decoded');
 }):Promise.resolve();
 
 function updateStyles(){

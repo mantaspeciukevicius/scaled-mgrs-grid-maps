@@ -32,7 +32,7 @@ async def lifespan(app):
             await reaper
 
 
-app=FastAPI(title='Map Print Studio',version='0.17.0',lifespan=lifespan)
+app=FastAPI(title='MGRS Maps LT generator',version='0.17.0',lifespan=lifespan)
 lock=threading.BoundedSemaphore(1)
 logger=logging.getLogger('uvicorn.error')
 
