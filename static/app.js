@@ -22,6 +22,8 @@ function diagnostic(path,type,response,detail,source,job) {
     const status=response? ` (HTTP ${response.status}${id?`, request ${id}`:''})`:'';
     const error=new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
     error.gatewayBlocked=response?.status===403&&!id;
+    error.terrainCoverage=response?.status===422 &&
+        /^(No elevation data for this area|Elevation data covers only part of this area)/.test(detail);
     return error;
 }
 
@@ -243,6 +245,7 @@ async function task(fn) {
     const buttons=[...document.querySelectorAll('button:not(.cancel-operation)')];
     for(const button of buttons)button.disabled=true;
     for(const button of cancelButtons)button.hidden=false;
+    $('retrywithoutterrain').hidden=true;
     $('status').textContent='Working…';
     $('status').classList.add('loading-dots');
     syncPreviewAction();
@@ -251,6 +254,7 @@ async function task(fn) {
         $('status').textContent=controller.signal.aborted?'Stopped.':'';
     }catch(error){
         $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
+        if (!controller.signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
     }finally{
         operationController=null;
         $('status').classList.remove('loading-dots');
@@ -262,6 +266,7 @@ async function task(fn) {
     }
 }
 function clearPrintImage() {
+    $('retrywithoutterrain').hidden=true;
     printContext?.bitmap?.close();
     printContext=null;
     dragCanvas.hidden=true;
@@ -295,6 +300,16 @@ async function preview(p=payload()) {
     $('coords').textContent=s.center_mgrs_10m;
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
+$('retrywithoutterrain').onclick = () => task(() => {
+    $('contours').checked = false;
+    for (const layer of ['contours', 'hillshade']) {
+        const input = document.querySelector(`#overlays input[type=checkbox][value="${layer}"]`);
+        if (input) input.checked = false;
+    }
+    $('style').value = 'custom';
+    return preview();
+});
+
 function showCentre(lat,lon,name) {
     const coordinates=`${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}`;
     if(!name&&$('locationstatus').dataset.coordinates===coordinates)return;
@@ -452,6 +467,7 @@ $('settings').addEventListener('change',event=>{
         syncContourInterval();
     }
     if(event.target.matches('#lat,#lon,#paper,#orientation,#scale,#contours,#grid,#interval,#base,#style,#overlays input')){
+        $('retrywithoutterrain').hidden=true;
         clearExportLinks();
     }
     if(viewLast&&event.target.matches('#paper,#orientation,#scale')){
@@ -528,6 +544,7 @@ $('preparefiles').onclick = async () => {
     } catch (error) {
         cancelRender(exportJob);
         $('exportstatus').textContent = signal.aborted ? 'File preparation stopped.' : error.message;
+        if (!signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
     } finally {
         exportController = undefined;
         exportJob = undefined;

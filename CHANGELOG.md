@@ -1,5 +1,9 @@
 # Development changelog
 
+## Trakai elevation coverage
+
+- Added the N54 E024 Copernicus elevation tile to the LarkBox dataset. Previews outside coverage now offer a retry that removes only the added elevation contours and hillshade.
+
 ## Release verification
 
 - Added a repeatable live verification command and published the LarkBox timings, source coverage probes, and exact-scale print checks for Vilnius and Labanoras.

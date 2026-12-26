@@ -50,7 +50,8 @@ requires a separate address dataset.
   TOP50LKS topographic maps, and a remote GRPK base. Remote use is configured
   per deployment. ORT2LT coverage varies by location.
 - **Terrain** uses a local elevation raster. The LarkBox Copernicus pilot covers
-  the Vilnius and Labanoras areas. See [source terms and coverage](DATA_SOURCES.md).
+  the Vilnius, Labanoras and Trakai areas. If a sheet extends beyond coverage,
+  use **Retry without added terrain** to keep the base and other overlays. See [source terms and coverage](DATA_SOURCES.md).
 
 </details>
 
