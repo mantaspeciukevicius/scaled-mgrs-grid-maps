@@ -160,9 +160,9 @@ def draw_vectors(g,sources):
             break
     return im
 
-def contours(g,path,interval=10):
+def contours(g,path,interval=10,*,elevation_data=None):
     if not np.isfinite(interval) or interval<=0:raise ValueError('Positive interval required')
-    a=elevation(g,path); *_,sr,b,w,h=g
+    a=elevation(g,path) if elevation_data is None else elevation_data; *_,sr,b,w,h=g
     im=Image.new('RGBA',(w,h));d=ImageDraw.Draw(im)
     valid=a[np.isfinite(a)]
     if not valid.size:return im,[]

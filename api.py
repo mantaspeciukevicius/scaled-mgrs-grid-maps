@@ -182,7 +182,7 @@ def sources():
 def custom_image(s,g):
     from PIL import Image
     from datasets import draw_vectors,contours
-    from local_layers import hillshade
+    from local_layers import hillshade,elevation
     cfg=config(); catalog=sources(); bases={x['id']:x['available'] for x in catalog['bases']}
     available={x['id']:x['available'] for x in catalog['overlays']}
     if not bases.get(s.base):raise HTTPException(403,'Base source unavailable or not approved')
@@ -196,6 +196,7 @@ def custom_image(s,g):
     overlays=s.overlays
     if s.contours and 'contours' not in overlays:
         overlays={**overlays,'contours':.85}
+    elevation_data=None
     for k in OVERLAY_ORDER:
         if k==base_group:
             continue
@@ -204,7 +205,12 @@ def custom_image(s,g):
         if not 0<=opacity<=1:raise HTTPException(422,'Opacity must be between 0 and 1')
         if not opacity:continue
         if not available[k]:raise HTTPException(403,'Overlay unavailable: '+k)
-        layer=hillshade(g,cfg['dem']) if k=='hillshade' else contours(g,cfg['dem'],s.interval)[0] if k=='contours' else draw_vectors(g,cfg['vector_groups'][k])
+        if k in ('hillshade','contours'):
+            if elevation_data is None:
+                elevation_data=elevation(g,cfg['dem'])
+            layer=hillshade(g,cfg['dem'],elevation_data=elevation_data) if k=='hillshade' else contours(g,cfg['dem'],s.interval,elevation_data=elevation_data)[0]
+        else:
+            layer=draw_vectors(g,cfg['vector_groups'][k])
         if opacity != 1:
             layer.putalpha(layer.getchannel('A').point(lambda a:round(a*opacity)))
         im=Image.alpha_composite(im,layer)

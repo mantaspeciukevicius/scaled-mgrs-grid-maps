@@ -30,3 +30,24 @@ class DatasetTests(unittest.TestCase):
     expected=any(l-padding<rr and r+padding>ll and t-padding<bb and b+padding>tt for ll,tt,rr,bb in placed)
     self.assertEqual(index.overlaps(bounds,padding),expected)
     if not expected: index.add(bounds); placed.append(bounds)
+
+ def test_shared_elevation_render(self):
+  from unittest.mock import patch
+  import api, local_layers
+  g=(210,297,190,267,32635,(500000,6000000,501000,6001000),100,100)
+  a=np.tile(np.arange(100,dtype='float32'),(100,1))
+  cfg={'dem':'test','attribution':'test'}
+  catalog={'bases':[{'id':'blank','available':True}], 'overlays':[{'id':k,'available':True} for k in ('hillshade','contours')]}
+  settings=api.Sheet(base='blank',overlays={'hillshade':.4,'contours':.8})
+  from PIL import Image
+  expected=Image.new('RGBA',g[-2:],'#f4f3e9')
+  with patch('local_layers.elevation',return_value=a),patch('datasets.elevation',return_value=a):
+   for k in api.OVERLAY_ORDER:
+    if k not in settings.overlays:continue
+    layer=local_layers.hillshade(g,'test') if k=='hillshade' else contours(g,'test',settings.interval)[0]
+    layer.putalpha(layer.getchannel('A').point(lambda v:round(v*settings.overlays[k])))
+    expected=Image.alpha_composite(expected,layer)
+  with patch.object(api,'config',return_value=cfg),patch.object(api,'sources',return_value=catalog),patch('local_layers.elevation',return_value=a) as load,patch('datasets.elevation',side_effect=AssertionError('duplicate read')):
+   actual,_=api.custom_image(settings,g)
+   self.assertEqual(load.call_count,1)
+   self.assertEqual(actual.tobytes(),expected.convert('RGB').tobytes())

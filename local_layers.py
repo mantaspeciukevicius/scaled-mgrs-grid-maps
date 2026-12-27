@@ -42,8 +42,8 @@ def elevation(g,path):
         raise ElevationCoverageError("Elevation data covers only part of this area. Move the map, use a smaller sheet, or turn off contours and hillshade.")
     return arr
 
-def hillshade(g,path):
-    a=elevation(g,path); *_,b,w,h=g
+def hillshade(g,path,*,elevation_data=None):
+    a=elevation(g,path) if elevation_data is None else elevation_data; *_,b,w,h=g
     dy,dx=np.gradient(a,(b[3]-b[1])/h,(b[2]-b[0])/w); valid=np.isfinite(dx)&np.isfinite(dy)
     # North-west illumination, 45 degrees above horizon.
     shade=(1-dx*(-.5)-dy*(-.5))/np.sqrt(1+dx*dx+dy*dy)/np.sqrt(2)
