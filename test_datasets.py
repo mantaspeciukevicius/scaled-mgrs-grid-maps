@@ -16,3 +16,17 @@ class DatasetTests(unittest.TestCase):
    with rasterio.open(dem,'w',driver='GTiff',width=100,height=100,count=1,dtype='float32',crs='EPSG:32635',transform=from_bounds(*g[-3],100,100)) as dst:dst.write(np.tile(np.arange(100,dtype='float32'),(100,1)),1)
    im,lines=contours(g,dem,10);self.assertEqual(sorted(set(x[0] for x in lines)),list(range(10,100,10)));self.assertEqual(im.getchannel('A').getextrema(),(0,230));self.assertEqual(compose(g,[spec],dem).size,(100,100))
    with self.assertRaises(ValueError):contours(g,dem,0)
+
+ def test_label_index_matches_linear(self):
+  import random
+  from datasets import LabelIndex
+  rng=random.Random(42)
+  for cell in (1,16,128):
+   index=LabelIndex(cell); placed=[]
+   for _ in range(500):
+    x,y=rng.randrange(-100,1000),rng.randrange(-100,1000)
+    bounds=(x,y,x+rng.randrange(1,90),y+rng.randrange(1,30)); l,t,r,b=bounds
+    padding=rng.randrange(0,10)
+    expected=any(l-padding<rr and r+padding>ll and t-padding<bb and b+padding>tt for ll,tt,rr,bb in placed)
+    self.assertEqual(index.overlaps(bounds,padding),expected)
+    if not expected: index.add(bounds); placed.append(bounds)

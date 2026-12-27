@@ -1,4 +1,6 @@
 """Read local GIS layers using bounding-box filters; explicit schema mapping."""
+from collections import defaultdict
+from math import floor
 import fiona
 from pyproj import Transformer
 from shapely.geometry import shape, box
@@ -46,6 +48,30 @@ def features(g,path,layer,kind, name_field=None, class_field=None, include_class
             k=kind
             if kind=='road' and class_field and p.get(class_field) in ('track','path','footway','bridleway','cycleway','steps'): k='track'
             yield geom,k,name
+
+class LabelIndex:
+    """Uniform spatial grid; retain the original strict overlap predicate."""
+    def __init__(self, cell_size):
+        self.cell_size = max(1, cell_size)
+        self.cells = defaultdict(list)
+
+    def keys(self, bounds):
+        l,t,r,b = bounds
+        for x in range(floor(l/self.cell_size), floor(r/self.cell_size)+1):
+            for y in range(floor(t/self.cell_size), floor(b/self.cell_size)+1):
+                yield x,y
+
+    def add(self, bounds):
+        for key in self.keys(bounds):
+            self.cells[key].append(bounds)
+
+    def overlaps(self, bounds, padding):
+        l,t,r,b = bounds
+        l,t,r,b = l-padding,t-padding,r+padding,b+padding
+        return any(l < right and r > left and t < bottom and b > top
+                   for key in self.keys((l,t,r,b))
+                   for left,top,right,bottom in self.cells.get(key, ()))
+
 
 def draw_vectors(g,sources):
     *_,sr,b,w,h=g
@@ -111,7 +137,7 @@ def draw_vectors(g,sources):
             draw(geom,k,name)
         im=Image.alpha_composite(im,layer)
     d = ImageDraw.Draw(im)
-    placed = []
+    placed = LabelIndex(stroke(12))
     names = {}
     for is_place, _, name, (x, y) in sorted(labels, key=lambda label: label[:2], reverse=True):
         check_render_cancelled()
@@ -126,10 +152,9 @@ def draw_vectors(g,sources):
             left, top, right, bottom = d.textbbox(position, name, font=font, anchor=anchor, stroke_width=halo)
             if not (padding <= left and padding <= top and right <= w-padding and bottom <= h-padding):
                 continue
-            if any(left-padding < r and right+padding > l and top-padding < b and bottom+padding > t
-                   for l, t, r, b in placed):
+            if placed.overlaps((left, top, right, bottom), padding):
                 continue
-            placed.append((left, top, right, bottom))
+            placed.add((left, top, right, bottom))
             names.setdefault(name, []).append((x, y))
             d.text(position, name, font=font, anchor=anchor, fill='#18231c', stroke_width=halo, stroke_fill='#fffef7')
             break
