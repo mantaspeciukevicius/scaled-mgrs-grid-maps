@@ -48,16 +48,16 @@ def test_print_queue_cancellation_and_parallel_viewport(monkeypatch):
             first = start('pdf')
             assert running.wait(2)
             queued = start('pdf')
-            next_jobs = [start('preview'), start('pdf'), start('pdf')]
+            next_jobs = [start('preview')] + [start('pdf') for _ in range(7)]
             position = lambda job: client.get('/map-render/result/' + job['job']).json()['queue_position']
             assert 'queue_position' not in client.get('/map-render/result/' + first['job']).json()
-            assert [position(job) for job in [queued, *next_jobs]] == [1, 2, 3, 4]
+            assert [position(job) for job in [queued, *next_jobs]] == list(range(1, 10))
             assert client.get('/map-render/start/pdf', params={'settings': '{}'}).status_code == 429
             view = start('viewport')
             wait_until(lambda: client.get('/map-render/result/' + view['job']).json().get('state') == 'ready')
             clean(queued)
             assert client.get('/map-render/result/' + queued['job']).status_code == 404
-            assert [position(job) for job in next_jobs] == [1, 2, 3]
+            assert [position(job) for job in next_jobs] == list(range(1, 9))
             for job in next_jobs:
                 clean(job)
             clean(first)
@@ -143,13 +143,13 @@ def test_retry_reuses_one_slot_even_when_full(monkeypatch):
         assert submit(6, settings='{"scale":25000}').status_code == 409
         assert submit(7, kind='exports').status_code == 409
         assert submit(8, key='z').status_code == 400
-        for key in 'bcde':
+        for key in 'bcde01234':
             assert submit(9, key).status_code == 202
         assert submit(10, 'f').status_code == 429
         assert submit(11).json() == responses[0].json()
         render_jobs.jobs[responses[0].json()['job']]['finished'] = monotonic()
         assert submit(12).json() == responses[0].json()
-        assert worker.submit.call_count == 5
+        assert worker.submit.call_count == 10
 
 
 def test_thumbnail_shared_across_routes_and_reclaimed_first(monkeypatch):

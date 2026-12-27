@@ -1,5 +1,11 @@
 # Development changelog
 
+## Ten simultaneous print requests
+
+Raise the shared print queue to one running and nine waiting jobs. Keep the
+existing CPU, memory, storage and navigation limits. Add an isolated HTTP
+benchmark for queue order, retry handling, concurrent downloads and cleanup.
+
 ## Frontend delivery
 
 Minify scripts and CSS in a separate Docker build stage and serve negotiated gzip variants. Compress the homepage including its unchanged startup image. Local development still serves readable source files.

@@ -118,6 +118,15 @@ for the approved services. Set `ALLOW_REMOTE=1` in `.env` and restart the
 service. Consult [DATA_SOURCES.md](DATA_SOURCES.md) for reuse and attribution
 details. The repository defaults leave the remote allowlist empty.
 
+## Concurrent use
+
+One print worker handles up to ten outstanding preview or export jobs in
+submission order. The interface shows each waiting job's position, from
+1 through 9. An additional request receives HTTP 429 until a slot opens.
+The limit counts jobs, so multiple tabs can use more than one slot.
+Navigation runs separately. See [release verification](RELEASE_VERIFICATION.md)
+for the isolated ten-client benchmark.
+
 ## Generated file retention
 
 The renderer keeps finished previews and navigation images in memory for up

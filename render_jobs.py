@@ -223,7 +223,7 @@ def job_router(parse_job, render_payload):
                     return JSONResponse({'job':existing_id, 'cleanup_token':existing['cleanup_token'].decode()},
                                         status_code=202, headers={'Cache-Control':'no-store'})
             queue = 'viewport' if kind == 'viewport' else 'print'
-            limit = 2 if queue == 'viewport' else 5
+            limit = 2 if queue == 'viewport' else 10
             if sum(job['queue'] == queue and 'finished' not in job for job in jobs.values()) >= limit:
                 raise HTTPException(429,'The map queue is full. Try again shortly.')
             trim_finished_jobs(reserved_slots=1)

@@ -32,7 +32,7 @@ function client() {
 for (const kind of ['preview','exports']) {
     test(kind+' adapts polling as the queue advances', async () => {
         const {context,delays,$} = client();
-        const positions = [4,3,2,1,undefined];
+        const positions = [9,5,4,3,2,1,undefined];
         Object.assign(context, {
             startRender:async()=>Response.json({job:'test'}),
             request:async()=>Response.json(positions.length ?
@@ -45,7 +45,7 @@ for (const kind of ['preview','exports']) {
             await $('preparefiles').onclick();
             assert.equal($('download').hidden,false);
         }
-        assert.deepEqual(delays,[3000,2250,1500,750,750]);
+        assert.deepEqual(delays,[3000,3000,3000,2250,1500,750,750]);
     });
 }
 

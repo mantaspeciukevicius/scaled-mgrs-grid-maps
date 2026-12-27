@@ -88,3 +88,52 @@ zoom during export and both download formats.
 
 Physical printer measurements and an interactive public browser session
 past Cloudflare remain unverified.
+
+## Ten-user queue test
+
+Run this against an idle, disposable container with the local Lithuanian OSM
+layers configured. It fills the print queue, so keep it off the public instance.
+The example uses this project's LarkBox paths and the deployed image.
+
+```bash
+docker compose build maps
+docker run -d --rm --name mgrs-ten-check -p 127.0.0.1:18769:8000 \
+  --cpus=2 --memory=3g --pids-limit=128 --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --tmpfs /tmp:size=512m,mode=1777 \
+  --tmpfs /var/log/map-studio:size=10m,uid=10001,gid=10001 \
+  --mount type=bind,src=/srv/storage/map-data,dst=/data,readonly \
+  --mount type=bind,src="$PWD/data/pilot/config.container-grpk.json",dst=/config/config.json,readonly \
+  --mount type=volume,dst=/var/lib/map-exports \
+  -e MAP_EXPORT_DIR=/var/lib/map-exports -e MAP_CONFIG=/config/config.json \
+  -e MAP_ERROR_LOG_DIR=/var/log/map-studio -e MAP_STARTUP_IMAGE=/data/pilot/startup-osm.jpg \
+  map-print-studio-maps:latest
+curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18769/health
+python verify_concurrency.py
+docker stop mgrs-ten-check
+```
+
+Ten independent HTTP clients submit previews together, then submit exports
+together. Each retries its own submission with the same key. The test probes
+the queue limit, tracks positions, and requests six navigation tiles during
+the preview round. After all exports finish, ten clients retrieve their
+files concurrently. Validation checks centre references, scale, grid spacing,
+page size, calibration ruler, source attribution and pixel equality between
+each PNG and its PDF rendered at 300 DPI. Timing includes polling delays.
+
+### LarkBox results, 2026-12-28
+
+With two CPUs and 3 GiB, the ten-client run took 125.8 seconds and used
+122.4 CPU seconds. Peak container memory reached 1,120.4 MiB. All 120 health
+requests succeeded, with a maximum response time of 1.21 seconds.
+
+| Local OpenStreetMap round | First ready | Last ready |
+| --- | ---: | ---: |
+| 10 previews | 11.21 s | 65.19 s |
+| 10 export pairs | 8.09 s | 55.49 s |
+
+Both rounds rejected the eleventh job with HTTP 429. All ten PDF and PNG
+pairs passed validation. Six navigation tiles took 9.65 seconds cold and
+51 ms for the median repeat batch. These timings cover direct HTTP on the
+host with a mixture of A4 and A3 sheets in both zones. Remote providers,
+Cloudflare, mobile network latency and physical printers remain unmeasured
+by this benchmark.
