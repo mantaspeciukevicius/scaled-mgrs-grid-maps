@@ -1,4 +1,5 @@
 # Release verification
+See the [off-centre junction and grid checks](checks/junctions/README.md) for the 2026-12-28 PDF measurements.
 
 The 2026-12-26 checks exercised revision `4f78d82` on the LarkBox Intel N100.
 The running container had a two-CPU quota and a 3 GiB memory limit.
