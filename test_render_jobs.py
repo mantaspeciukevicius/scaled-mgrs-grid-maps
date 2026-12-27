@@ -121,3 +121,32 @@ def test_expired_render_failure_returns_not_found(monkeypatch):
     monkeypatch.setattr(render_jobs, 'jobs', {job_id: job})
     with TestClient(api.app) as client:
         assert client.get(f'/print-file/{job_id}/map.pdf').status_code == 404
+
+
+def test_retry_reuses_one_slot_even_when_full(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import Mock
+
+    worker = Mock()
+    monkeypatch.setattr(render_jobs, 'executor', worker)
+    monkeypatch.setattr(render_jobs, 'jobs', {})
+    with TestClient(api.app) as client:
+        def submit(attempt, key='a', kind='preview', settings='{}'):
+            return client.get(f'/map-render/start/{kind}/{attempt}',
+                              params={'settings': settings},
+                              headers={'Idempotency-Key': key * 32})
+
+        with ThreadPoolExecutor(5) as pool:
+            responses = list(pool.map(submit, range(5)))
+        assert all(r.status_code == 202 and r.json() == responses[0].json() for r in responses)
+        assert worker.submit.call_count == 1
+        assert submit(6, settings='{"scale":25000}').status_code == 409
+        assert submit(7, kind='exports').status_code == 409
+        assert submit(8, key='z').status_code == 400
+        for key in 'bcde':
+            assert submit(9, key).status_code == 202
+        assert submit(10, 'f').status_code == 429
+        assert submit(11).json() == responses[0].json()
+        render_jobs.jobs[responses[0].json()['job']]['finished'] = monotonic()
+        assert submit(12).json() == responses[0].json()
+        assert worker.submit.call_count == 5

@@ -42,12 +42,12 @@ function diagnostic(path,type,response,detail,source,job) {
 
 const newAttempt=()=>Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(16)).join('-');
 
-async function request(path,data,expected='application/json',operation=path,source,query,job,operationSignal=operationController?.signal) {
+async function request(path,data,expected='application/json',operation=path,source,query,job,operationSignal=operationController?.signal,headers) {
     const timeout=AbortSignal.timeout(12000);
     const signal=operationSignal?AbortSignal.any([operationSignal,timeout]):timeout;
     let response;
     try {
-        response=await fetch(requestUrl(path,data)+(query||''),{cache:'no-store',signal});
+        response=await fetch(requestUrl(path,data)+(query||''),{cache:'no-store',signal,headers});
     } catch(error) {
         if(operationSignal?.aborted)throw error;
         if(timeout.aborted)throw diagnostic(operation,'timeout',null,'The connection did not respond within 12 seconds.',source,job);
@@ -142,17 +142,24 @@ function showPrintProgress(element, result) {
     if (element.textContent !== message) element.textContent = message;
 }
 
+async function startRender(kind, settings, operation, source, signal) {
+    // Keep the key stable across gateway retries, but unique per user action.
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+    const start = () => request(`/map-render/start/${kind}/${newAttempt()}`, settings,
+        'application/json', operation, source, undefined, undefined, signal, {'Idempotency-Key': key});
+    try {
+        return await start();
+    } catch (error) {
+        if (!error.gatewayBlocked || kind === 'viewport' || signal?.aborted) throw error;
+        return start();
+    }
+}
+
 async function renderMap(kind,settings,timeout=kind==='viewport'?45000:printWaitMs) {
     const operation=`/${kind}`;
     const source=sourceLabels[settings.base||settings.mode];
-    const startRequest=()=>request(`/map-render/start/${kind}/${newAttempt()}`,settings,'application/json',operation,source);
-    let start;
-    try {
-        start=await startRequest();
-    }catch(error){
-        if(!error.gatewayBlocked || kind==='viewport')throw error;
-        start=await startRequest();
-    }
+    const start = await startRender(kind, settings, operation, source, operationController?.signal);
     const job=rememberRender(await start.json());
     const path=`/map-render/result/${job}`;
     const get=async (suffix='',query)=>(await request(path+suffix,undefined,'application/json',operation,source,query,job)).json();

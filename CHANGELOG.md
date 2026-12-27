@@ -1,5 +1,9 @@
 # Development changelog
 
+## Render retries
+
+Preview and export retries reuse the original job while it is retained. Each new action gets an independent key.
+
 ## Built-in contours and error retention
 
 - Hide added contours on TOP50LKS and ignore conflicting contour flags in old presets. Keep a private rolling log for API, render, and browser errors with a 100 MB total cap.

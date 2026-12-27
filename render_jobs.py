@@ -1,6 +1,7 @@
 """Render queues, result retention and browser download routes."""
 import base64
 import io
+import re
 import logging
 import threading
 import time
@@ -131,10 +132,23 @@ def job_router(parse_job, render_payload):
     @router.get('/map-render/start/{kind}',include_in_schema=False)
     @router.get('/map-render/start/{kind}/{attempt}',include_in_schema=False)
     def start_render(kind:RenderKind,request:Request,settings:str=Query(max_length=4096),attempt:str|None=None):
+        # Each user action gets a random secret independent of the gateway retry URL.
+        key = request.headers.get('Idempotency-Key')
+        if key is not None and not re.fullmatch(r'[0-9a-f]{32}', key):
+            raise HTTPException(400, 'Invalid render request key')
         parsed = parse_job(kind, settings)
         job_id=request.state.request_id
         with jobs_lock:
             expire_render_jobs(time.monotonic())
+            # Match before admission, even when the last free slot went to this job.
+            if key is not None:
+                for existing_id, existing in jobs.items():
+                    if existing.get('request_key') != key:
+                        continue
+                    if existing['submission'] != (kind, settings) or existing['cancel'].is_set():
+                        raise HTTPException(409, 'Render request changed or cancelled')
+                    return JSONResponse({'job':existing_id, 'cleanup_token':existing['cleanup_token'].decode()},
+                                        status_code=202, headers={'Cache-Control':'no-store'})
             queue = 'viewport' if kind == 'viewport' else 'print'
             limit = 2 if queue == 'viewport' else 5
             if sum(job['queue'] == queue and 'finished' not in job for job in jobs.values()) >= limit:
@@ -144,6 +158,8 @@ def job_router(parse_job, render_payload):
             jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,
                           'stage':'Waiting for renderer','cleanup_token':cleanup_token.encode(),
                           'queue':queue,'cancel':threading.Event()}
+            if key is not None:
+                jobs[job_id].update(request_key=key, submission=(kind, settings))
             worker = viewport_executor if kind == 'viewport' else executor
             jobs[job_id]['future'] = worker.submit(render_job,job_id,kind,parsed,request,render_payload)
         return JSONResponse({'job':job_id,'cleanup_token':cleanup_token},status_code=202,headers={'Cache-Control':'no-store'})

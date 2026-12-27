@@ -88,12 +88,7 @@ $('preparefiles').onclick = async () => {
     $('exportstage').textContent = 'Preparing print files…';
     syncPreviewAction();
     try {
-        const start = () => request(`/map-render/start/exports/${newAttempt()}`, settings,
-            'application/json', '/pdf', undefined, undefined, undefined, signal);
-        const response = await start().catch(error => {
-            if (!error.gatewayBlocked) throw error;
-            return start();
-        });
+        const response = await startRender('exports', settings, '/pdf', undefined, signal);
         const job = rememberRender(await response.json(), false);
         exportJob = job;
         const deadline = Date.now() + printWaitMs;
