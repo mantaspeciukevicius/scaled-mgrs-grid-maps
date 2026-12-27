@@ -181,6 +181,20 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:printWait
         if(result.state==='ready'){
             if(kind==='preview'){
                 $('status').textContent = 'Loading preview…';
+                // Prefer the JPEG itself. Restricted viewers may only allow HTML.
+                try {
+                    const response = await fetch(`/print-image/${job}/${newAttempt()}`, {
+                        cache: 'no-store',
+                        signal: AbortSignal.any([signal, AbortSignal.timeout(12000)].filter(Boolean)),
+                    });
+                    if (response.ok && response.headers.get('Content-Type')?.startsWith('image/jpeg')) {
+                        const bitmap = await createImageBitmap(await response.blob());
+                        return {bitmap, job, source, sheet: result.sheet};
+                    }
+                } catch (error) {
+                    if (signal?.aborted) throw error;
+                }
+                signal?.throwIfAborted();
                 try {
                     const response=await request(`/print-view/${job}/${newAttempt()}`,undefined,
                         'text/html',operation,source,undefined,job);
@@ -222,8 +236,8 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:printWait
     throw diagnostic(operation,'timeout',null,`No completed result after ${timeout/1000} seconds.`,source,job);
 }
 
-async function paint(canvas,blob) {
-    const image=await createImageBitmap(blob);
+async function paint(canvas,blob,bitmap) {
+    const image=bitmap ?? await createImageBitmap(blob);
     try {
         operationController?.signal.throwIfAborted();
         canvas.width=image.width;
@@ -236,13 +250,13 @@ async function paint(canvas,blob) {
 }
 
 async function paintMap(canvas,kind,settings) {
-    const {blob,job,source,sheet}=await renderMap(kind,settings);
+    const {blob,bitmap,job,source,sheet}=await renderMap(kind,settings);
     try {
         if(kind==='preview'){
             const link=$('directpreview');
             link.href=`/print-image/${job}/${newAttempt()}`;
             link.hidden=false;
-            await paint(canvas,blob);
+            await paint(canvas,blob,bitmap);
             $('stage').scrollIntoView({block:'nearest'});
         } else {
             await paint(canvas,blob);

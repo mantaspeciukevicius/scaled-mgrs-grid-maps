@@ -5,7 +5,7 @@ const allSources = process.argv.includes('--all-sources');
 const restricted = allSources || process.argv.includes('--restricted-preview');
 const requestsThroughProxy = [];
 const cachedResponses = new Map();
-const blockedPrint = {start:0,poll:0,slices:0};
+const blockedPrint = {start:0,poll:0,slices:0,image:0};
 const printJobs = new Set();
 const previewJobs = new Set();
 let base = upstream;
@@ -27,6 +27,11 @@ if (restricted) {
         }
         const mapJob=target.pathname.startsWith('/map-render/');
         const pdfStart=target.pathname.startsWith('/map-render/start/exports/');
+        if(target.pathname.startsWith('/print-image/') && !blockedPrint.image++){
+            response.writeHead(403,'Blocked');
+            response.end('Blocked');
+            return;
+        }
         if(!allSources && pdfStart && !blockedPrint.start++){
             response.writeHead(403,'Blocked');
             response.end('Blocked');

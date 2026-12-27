@@ -1,5 +1,9 @@
 # Development changelog
 
+## Direct preview delivery
+
+Browsers now load the compact JPEG directly. Blocked or unreadable images fall back to the existing HTML and chunked delivery paths.
+
 ## Preview thumbnail reuse
 
 The inline preview and image link share one JPEG per job. Thumbnails expire with the preview and are discarded first under memory pressure.
