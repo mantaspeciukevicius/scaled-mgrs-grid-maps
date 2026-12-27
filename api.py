@@ -1,7 +1,6 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
 import math
 import hashlib
-from copy import deepcopy
 from functools import lru_cache
 import asyncio,base64,io,json,logging,os,tempfile,threading,time
 from contextlib import asynccontextmanager, suppress
@@ -137,7 +136,7 @@ class Reference(BaseModel):
     mgrs:str=Field(max_length=32)
 @lru_cache(maxsize=4)
 def _read_config(path, signature):
-    return json.loads(Path(path).read_text())
+    return Path(path).read_text()
 
 
 def config():
@@ -145,7 +144,7 @@ def config():
     if not p:return {}
     stat=Path(p).stat()
     signature=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
-    return deepcopy(_read_config(p,signature))
+    return json.loads(_read_config(p,signature))
 def geom(s,dpi=300,*,require_single_zone=True):
     try:return geometry(s.lat,s.lon,s.paper,s.landscape,s.scale,dpi,require_single_zone=require_single_zone)
     except ValueError as e:raise HTTPException(422,str(e)) from e
