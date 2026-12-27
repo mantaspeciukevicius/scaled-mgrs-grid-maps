@@ -1,5 +1,9 @@
 # Development changelog
 
+## Frontend delivery
+
+Minify scripts and CSS in a separate Docker build stage and serve negotiated gzip variants. Compress the homepage including its unchanged startup image. Local development still serves readable source files.
+
 ## Adaptive queue polling
 
 Preview and export status checks slow down to 1.5, 2.25 and 3 seconds at positions 2, 3 and 4. Active jobs and the first waiting job retain 750 ms checks. Cancellation interrupts the wait.

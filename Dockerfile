@@ -1,3 +1,10 @@
+FROM node:22-alpine AS frontend
+WORKDIR /build
+RUN npm install --no-audit --no-fund --ignore-scripts esbuild@0.25.12
+COPY build_frontend.mjs ./
+COPY static ./static
+RUN node build_frontend.mjs
+
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
@@ -6,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 fonts
 COPY requirements.txt requirements-lock.txt ./
 RUN pip install --only-binary=:all: --no-binary=openlocationcode -r requirements.txt && groupadd -g 10001 maps && useradd -u 10001 -g maps -M maps
 COPY *.py ./
-COPY static ./static
+COPY --from=frontend /build/static ./static
 RUN install -d -o 10001 -g 10001 /var/log/map-studio /var/lib/map-exports
 USER 10001:10001
 EXPOSE 8000

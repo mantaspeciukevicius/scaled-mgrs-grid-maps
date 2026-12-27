@@ -15,3 +15,33 @@ class UI(unittest.TestCase):
   positions=[html.index('/static/'+name+'?') for name in scripts]
   self.assertEqual(positions,sorted(positions))
   for name in scripts:self.assertEqual(c.get('/static/'+name).status_code,200)
+
+
+def test_home_gzip_negotiation():
+    client = TestClient(app)
+    plain = client.get('/', headers={'Accept-Encoding':'gzip;q=0, identity'})
+    packed = client.get('/', headers={'Accept-Encoding':'br, gzip'})
+    assert 'content-encoding' not in plain.headers
+    assert packed.headers['content-encoding'] == 'gzip'
+    assert packed.headers['vary'] == plain.headers['vary'] == 'Accept-Encoding'
+    assert packed.content == plain.content
+    assert int(packed.headers['content-length']) < len(plain.content)
+
+
+def test_static_variants_and_revalidation(tmp_path):
+    import gzip
+    from api import FrontendFiles
+    data = b'const value = 42;'
+    (tmp_path/'app.js').write_bytes(data)
+    (tmp_path/'app.js.gz').write_bytes(gzip.compress(data))
+    client = TestClient(FrontendFiles(tmp_path))
+    packed = client.get('/app.js', headers={'Accept-Encoding':'gzip'})
+    plain = client.get('/app.js', headers={'Accept-Encoding':'identity'})
+    assert packed.content == plain.content == data
+    assert 'javascript' in packed.headers['content-type']
+    assert packed.headers['content-encoding'] == 'gzip'
+    assert plain.headers['etag'] != packed.headers['etag']
+    assert 'content-encoding' not in plain.headers
+    assert client.get('/app.js', headers={'Accept-Encoding':'gzip',
+                      'If-None-Match':packed.headers['etag']}).status_code == 304
+    assert client.get('/app.js', headers={'Range':'bytes=0-4'}).content == b'const'

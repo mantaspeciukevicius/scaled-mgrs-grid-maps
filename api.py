@@ -1,4 +1,5 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
+import gzip
 import math
 import hashlib
 from functools import lru_cache
@@ -315,9 +316,47 @@ def move(s:Move):
         raise HTTPException(422,'The new map centre is outside the supported area.') from error
     geom(target, require_single_zone=not s.navigation)
     return {'lat':lat,'lon':lon}
-app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
+def accepts_gzip(headers):
+    for item in headers.get('accept-encoding', '').lower().split(','):
+        name, _, params = item.strip().partition(';')
+        if name.strip() == 'gzip':
+            if not params:
+                return True
+            try:
+                return 0 < float(params.strip().removeprefix('q=')) <= 1
+            except ValueError:
+                return False
+    return False
+
+
+class FrontendFiles(StaticFiles):
+    """Serve build-time gzip variants through the normal static file checks."""
+    def __init__(self, directory):
+        super().__init__(directory=directory)
+        self.compressed = {p.stem for p in Path(directory).glob('*.gz')
+                           if p.stem.endswith(('.js', '.css'))}
+
+    async def get_response(self, path, scope):
+        if path not in self.compressed:
+            return await super().get_response(path, scope)
+        headers = Request(scope).headers
+        compressed = 'range' not in headers and accepts_gzip(headers)
+        response = await super().get_response(path + '.gz' if compressed else path, scope)
+        response.headers.add_vary_header('Accept-Encoding')
+        if compressed:
+            response.headers['Content-Encoding'] = 'gzip'
+            response.headers['Content-Type'] = 'text/css' if path.endswith('.css') else 'text/javascript'
+        return response
+
+
+@lru_cache(maxsize=1)
+def compressed_home(html):
+    return gzip.compress(html.encode('utf-8'), compresslevel=5, mtime=0)
+
+
+app.mount('/static',FrontendFiles(directory=Path(__file__).parent/'static'),name='static')
 @app.get('/',include_in_schema=False)
-def home():
+def home(request: Request):
     html=(Path(__file__).parent/'static/index.html').read_text(encoding='utf-8')
     configured_path=os.getenv('MAP_STARTUP_IMAGE')
     if configured_path and 'osm' in config().get('vector_groups',{}):
@@ -326,7 +365,11 @@ def home():
             encoded=base64.b64encode(path.read_bytes()).decode('ascii')
             html=html.replace('<!--STARTUP_MAP-->',
                               f'<script type="application/json" id="startup-map">"{encoded}"</script>')
-    return HTMLResponse(html,headers={'Cache-Control':'no-store'})
+    headers = {'Cache-Control':'no-store', 'Vary':'Accept-Encoding'}
+    if accepts_gzip(request.headers):
+        headers['Content-Encoding'] = 'gzip'
+        return HTMLResponse(compressed_home(html), headers=headers)
+    return HTMLResponse(html, headers=headers)
 
 class View(Sheet):
     zoom:float=Field(1.5,ge=0.5,le=4)
