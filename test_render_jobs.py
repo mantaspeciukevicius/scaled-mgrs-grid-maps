@@ -150,3 +150,36 @@ def test_retry_reuses_one_slot_even_when_full(monkeypatch):
         render_jobs.jobs[responses[0].json()['job']]['finished'] = monotonic()
         assert submit(12).json() == responses[0].json()
         assert worker.submit.call_count == 5
+
+
+def test_thumbnail_shared_across_routes_and_reclaimed_first(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import Mock
+    from PIL import Image
+    from io import BytesIO
+
+    buf = BytesIO()
+    Image.new('RGB', (1100, 800), 'green').save(buf, 'PNG')
+    body = buf.getvalue()
+    job = dict(body=body, sheet={'scale': 50000}, finished=monotonic(), ttl=180)
+    monkeypatch.setattr(render_jobs, 'jobs', {'abc': job})
+    encode = Mock(wraps=render_jobs.make_thumbnail)
+    monkeypatch.setattr(render_jobs, 'make_thumbnail', encode)
+    with TestClient(api.app) as client:
+        with ThreadPoolExecutor(4) as pool:
+            responses = list(pool.map(client.get, ['/print-view/abc/a', '/print-image/abc/b'] * 2))
+        encode.assert_called_once_with(body)
+        jpeg = responses[1].content
+        assert jpeg == responses[3].content == job['thumbnail']
+        assert Image.open(BytesIO(jpeg)).size == (760, 553)
+        assert base64.b64encode(jpeg) in responses[0].content
+        assert render_jobs.result_bytes(job) == len(body) + len(jpeg)
+        monkeypatch.setattr(render_jobs, 'MAX_RESULT_BYTES', len(body))
+        with render_jobs.jobs_lock:
+            render_jobs.trim_finished_jobs()
+        assert 'thumbnail' not in job
+        assert client.get('/print-image/abc/c').content == jpeg
+        assert 'thumbnail' not in job
+        job['finished'] -= 181
+        assert client.get('/print-view/abc/d').status_code == 404
+        assert not render_jobs.jobs

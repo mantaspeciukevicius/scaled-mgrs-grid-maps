@@ -51,12 +51,31 @@ def expire_render_jobs(now):
 
 
 def result_bytes(job):
-    return sum(len(job.get(key) or b'') for key in ('body', 'print_margin', 'print_pdf'))
+    return sum(len(job.get(key) or b'') for key in ('body', 'print_margin', 'print_pdf', 'thumbnail'))
+
+
+def make_thumbnail(body):
+    from PIL import Image
+
+    with Image.open(io.BytesIO(body)) as raster:
+        raster.thumbnail((760,760),Image.Resampling.LANCZOS)
+        rgb=raster.convert('RGB')
+        for quality in (65,50,35):
+            output=io.BytesIO()
+            rgb.save(output,format='JPEG',quality=quality,optimize=True)
+            if output.tell()<=80*1024:
+                break
+    return output.getvalue()
 
 
 def trim_finished_jobs(reserved_slots=0):
     retained = sum(map(result_bytes, jobs.values()))
-    for key, job in sorted(jobs.items(), key=lambda item: item[1].get('finished', float('inf'))):
+    oldest_first = sorted(jobs.items(), key=lambda item: item[1].get('finished', float('inf')))
+    for _, job in oldest_first:
+        if retained <= MAX_RESULT_BYTES:
+            break
+        retained -= len(job.pop('thumbnail', b''))
+    for key, job in oldest_first:
         if len(jobs) + reserved_slots <= MAX_JOBS and retained <= MAX_RESULT_BYTES:
             break
         if 'finished' in job:
@@ -229,26 +248,29 @@ def job_router(parse_job, render_payload):
     @router.get('/print-view/{job_id}/{attempt}',include_in_schema=False)
     @router.get('/print-image/{job_id}/{attempt}',include_in_schema=False)
     def compact_print_view(job_id:str,attempt:str,request:Request):
-        """Deliver the screen preview as a small HTML response."""
-        from PIL import Image
+        """Serve the same compact JPEG directly or embedded in HTML."""
 
         with jobs_lock:
             job=live_job(job_id)
             if not job or not job.get('sheet'):
                 raise HTTPException(404,'Print preview expired or not found')
             body=job['body']
-        with Image.open(io.BytesIO(body)) as raster:
-            raster.thumbnail((760,760),Image.Resampling.LANCZOS)
-            rgb=raster.convert('RGB')
-            for quality in (65,50,35):
-                output=io.BytesIO()
-                rgb.save(output,format='JPEG',quality=quality,optimize=True)
-                if output.tell()<=80*1024:
-                    break
+            thumbnail_lock=job.setdefault('thumbnail_lock',threading.Lock())
+        # Serialize only callers for the same preview. Never encode under jobs_lock.
+        with thumbnail_lock:
+            with jobs_lock:
+                thumbnail=job.get('thumbnail')
+            if thumbnail is None:
+                thumbnail=make_thumbnail(body)
+                with jobs_lock:
+                    # Optional thumbnails must never displace a downloadable file.
+                    if (live_job(job_id) is job and
+                            sum(map(result_bytes, jobs.values())) + len(thumbnail) <= MAX_RESULT_BYTES):
+                        job['thumbnail']=thumbnail
         if request.url.path.startswith('/print-image/'):
-            return Response(output.getvalue(),media_type='image/jpeg',headers={'Cache-Control':'no-store'})
-        encoded=base64.b64encode(output.getvalue()).decode('ascii')
-        logger.info('compact print preview served id=%s bytes=%s',job_id,output.tell())
+            return Response(thumbnail,media_type='image/jpeg',headers={'Cache-Control':'no-store'})
+        encoded=base64.b64encode(thumbnail).decode('ascii')
+        logger.info('compact print preview served id=%s bytes=%s',job_id,len(thumbnail))
         return HTMLResponse(
             f'<!doctype html><title>Print preview</title><script type="application/json" id="print-image">"{encoded}"</script>',
             headers={'Cache-Control':'no-store'},

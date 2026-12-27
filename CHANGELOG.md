@@ -1,5 +1,9 @@
 # Development changelog
 
+## Preview thumbnail reuse
+
+The inline preview and image link share one JPEG per job. Thumbnails expire with the preview and are discarded first under memory pressure.
+
 ## Render retries
 
 Preview and export retries reuse the original job while it is retained. Each new action gets an independent key.
