@@ -21,3 +21,45 @@ def test_navigation_accepts_kaunas_when_print_sheet_crosses_zone():
     shift = {'east_fraction': .15, 'north_fraction': 0}
     assert client.post('/move', json={**settings, **shift, 'navigation': True}).status_code == 200
     assert client.post('/move', json={**settings, **shift}).status_code == 422
+
+
+def test_navigation_duplicate_requests_share_render():
+    import asyncio
+    from unittest.mock import patch
+    import api
+    async def run():
+        calls=[]
+        started=asyncio.Event(); release=asyncio.Event()
+        async def loader(fn,*key):
+            calls.append(key); started.set(); await release.wait(); return b'jpeg'
+        with patch.object(api,'run_in_threadpool',loader), patch.object(api,'navigation_slots',asyncio.Semaphore(2)):
+            first=asyncio.create_task(api.shared_navigation_tile(35,2,1,2,'[]'))
+            await started.wait()
+            others=[asyncio.create_task(api.shared_navigation_tile(35,2,1,2,'[]')) for _ in range(9)]
+            await asyncio.sleep(0)
+            first.cancel()
+            try: await first
+            except asyncio.CancelledError: pass
+            release.set()
+            assert await asyncio.gather(*others)==[b'jpeg']*9
+            assert len(calls)==1
+            assert not api.navigation_inflight
+    asyncio.run(run())
+
+
+def test_navigation_failed_render_can_retry():
+    import asyncio
+    from unittest.mock import patch
+    import api
+    async def run():
+        calls=[]
+        async def loader(fn,*key):
+            calls.append(key)
+            if len(calls)==1: raise RuntimeError('failed')
+            return b'jpeg'
+        with patch.object(api,'run_in_threadpool',loader), patch.object(api,'navigation_slots',asyncio.Semaphore(2)):
+            results=await asyncio.gather(*(api.shared_navigation_tile(35,2,1,2,'[]') for _ in range(5)),return_exceptions=True)
+            assert all(isinstance(r,RuntimeError) for r in results)
+            assert await api.shared_navigation_tile(35,2,1,2,'[]')==b'jpeg'
+            assert len(calls)==2 and not api.navigation_inflight
+    asyncio.run(run())

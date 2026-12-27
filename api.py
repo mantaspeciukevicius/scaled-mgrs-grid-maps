@@ -362,6 +362,27 @@ def navigation_tile(zone, level, x, y, specs_json):
 
 
 navigation_slots = asyncio.Semaphore(2)
+navigation_inflight = {}
+
+
+async def shared_navigation_tile(*key):
+    """Share a single render per tile; a disconnected caller cannot cancel it."""
+    task = navigation_inflight.get(key)
+    if task is None:
+        async def render_tile():
+            async with navigation_slots:
+                return await run_in_threadpool(navigation_tile, *key)
+
+        def finished(done):
+            if navigation_inflight.get(key) is done:
+                navigation_inflight.pop(key, None)
+            if not done.cancelled():
+                done.exception()  # Retrieve errors even if all callers disconnected.
+
+        task = asyncio.create_task(render_tile())
+        navigation_inflight[key] = task
+        task.add_done_callback(finished)
+    return await asyncio.shield(task)
 
 
 @app.get('/navigation/tile/{zone}/{level}/{x}/{y}', include_in_schema=False)
@@ -372,8 +393,7 @@ async def navigation_tile_get(zone: int, level: int, x: int, y: int):
     specs = navigation_specs(config().get('vector_groups', {}))
     if not specs:
         raise HTTPException(503, 'Local navigation tiles unavailable')
-    async with navigation_slots:
-        content = await run_in_threadpool(navigation_tile, zone, level, x, y, json.dumps(specs, sort_keys=True))
+    content = await shared_navigation_tile(zone, level, x, y, json.dumps(specs, sort_keys=True))
     return Response(content, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300'})
 
 
