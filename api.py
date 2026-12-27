@@ -1,5 +1,6 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
 import math
+import hashlib
 from functools import lru_cache
 import asyncio,base64,io,json,logging,os,tempfile,threading,time
 from contextlib import asynccontextmanager, suppress
@@ -332,6 +333,20 @@ def navigation_specs(groups):
     return specs
 
 
+def navigation_revision(specs):
+    """Version tiles by render schema, configuration and dataset metadata."""
+    files=[]
+    for path in sorted({spec['path'] for spec in specs}):
+        for candidate in (path,path+'-wal',path+'-shm'):
+            try:
+                stat=os.stat(candidate)
+                files.append((candidate,stat.st_ino,stat.st_size,stat.st_mtime_ns))
+            except FileNotFoundError:
+                files.append((candidate,None))
+    payload=json.dumps([1,specs,files],sort_keys=True).encode()
+    return hashlib.sha256(payload).hexdigest()[:24]
+
+
 @app.get('/navigation/layout', include_in_schema=False)
 def navigation_layout(settings: str = Query(max_length=4096)):
     view = parse_settings(View, settings)
@@ -348,11 +363,12 @@ def navigation_layout(settings: str = Query(max_length=4096)):
         'y': -(south + north + span * h / w) / (2 * metres_per_tile),
         'tilePixels': metres_per_tile * view.width / span,
         'credit': config().get('group_attribution', {}).get('osm', '© OpenStreetMap contributors'),
+        'revision': navigation_revision(navigation_specs(groups)),
     }
 
 
 @lru_cache(maxsize=256)
-def navigation_tile(zone, level, x, y, specs_json):
+def navigation_tile(zone, level, x, y, specs_json, revision=None):
     from PIL import Image
     from datasets import draw_vectors
 
@@ -391,15 +407,16 @@ async def shared_navigation_tile(*key):
 
 
 @app.get('/navigation/tile/{zone}/{level}/{x}/{y}', include_in_schema=False)
-async def navigation_tile_get(zone: int, level: int, x: int, y: int):
+async def navigation_tile_get(zone: int, level: int, x: int, y: int, v: str = Query(default="", max_length=64)):
     span = 512 * 2**level if 1 <= level <= 8 else 0
     if zone not in (34, 35) or not span or not 150_000 - span <= x * span <= 850_000 or not 5_700_000 <= -y * span <= 6_500_000 + span:
         raise HTTPException(404, 'Tile outside the supported area')
     specs = navigation_specs(config().get('vector_groups', {}))
     if not specs:
         raise HTTPException(503, 'Local navigation tiles unavailable')
-    content = await shared_navigation_tile(zone, level, x, y, json.dumps(specs, sort_keys=True))
-    return Response(content, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300'})
+    revision=navigation_revision(specs)
+    content = await shared_navigation_tile(zone, level, x, y, json.dumps(specs, sort_keys=True), revision)
+    return Response(content, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300' if v==revision else 'no-store'})
 
 
 @app.post('/viewport')

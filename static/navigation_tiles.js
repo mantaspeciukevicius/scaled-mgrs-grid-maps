@@ -6,7 +6,7 @@ function createNavigationTiles(view, viewImage, creditLabel) {
     async function paint(settings, signal, loadLayout) {
         tilePreload?.abort();
         const layout = await loadLayout(settings);
-        const {zone, level, width, height, x, y, tilePixels, credit} = layout;
+        const {zone, level, width, height, x, y, tilePixels, credit, revision} = layout;
         const columns = width / tilePixels;
         const rows = height / tilePixels;
         const visible = [];
@@ -25,7 +25,7 @@ function createNavigationTiles(view, viewImage, creditLabel) {
         }
 
         async function drawTile(context, [col, row], abortSignal) {
-            const response = await fetch(`/navigation/tile/${zone}/${level}/${col}/${row}`,
+            const response = await fetch(`/navigation/tile/${zone}/${level}/${col}/${row}?v=${encodeURIComponent(revision)}`,
                 {signal: AbortSignal.any([abortSignal, AbortSignal.timeout(12000)])});
             if (!response.ok) throw Error(`Navigation tile returned HTTP ${response.status}`);
             const bitmap = await createImageBitmap(await response.blob());

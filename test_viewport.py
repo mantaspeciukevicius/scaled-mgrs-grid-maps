@@ -63,3 +63,28 @@ def test_navigation_failed_render_can_retry():
             assert await api.shared_navigation_tile(35,2,1,2,'[]')==b'jpeg'
             assert len(calls)==2 and not api.navigation_inflight
     asyncio.run(run())
+
+
+def test_navigation_revision_invalidates_dataset(tmp_path):
+    import api
+    from unittest.mock import patch
+    from PIL import Image
+    p=tmp_path/'map.gpkg'; p.write_bytes(b'old')
+    specs=[{'path':str(p)}]
+    first=api.navigation_revision(specs)
+    assert first==api.navigation_revision(specs)
+    assert first!=api.navigation_revision([{**specs[0],'kind':'road'}])
+    p.write_bytes(b'new data')
+    second=api.navigation_revision(specs)
+    assert first!=second
+    import json
+    api.navigation_tile.cache_clear()
+    try:
+        with patch('datasets.draw_vectors',return_value=Image.new('RGBA',(512,512))) as draw:
+            args=(35,2,1,2,json.dumps(specs))
+            old=api.navigation_tile(*args,first)
+            assert api.navigation_tile(*args,first)==old
+            assert draw.call_count==1
+            assert api.navigation_tile(*args,second)==old
+            assert draw.call_count==2
+    finally: api.navigation_tile.cache_clear()
