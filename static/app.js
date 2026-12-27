@@ -392,7 +392,12 @@ function updateConverter(input,output,direction){
             }
             output.value=coordinate
                 ?`${data.mgrs.slice(0,3)} ${data.mgrs.slice(3,5)} ${data.mgrs.slice(5,9)} ${data.mgrs.slice(9)}`
-                :`${data.lat.toFixed(5)}, ${data.lon.toFixed(5)}`;
+                :`${data.lat.toFixed(6)}, ${data.lon.toFixed(6)}`;
+            if(!coordinate){
+                const size=data.cell_m>=1000?`${data.cell_m/1000} km`:`${data.cell_m} m`;
+                status.textContent=`Cell centre · ${size} × ${size} MGRS square.`;
+                status.hidden=false;
+            }
         }catch(error){
             if(controller.signal.aborted)return;
             status.textContent=error instanceof SyntaxError||error.name==='TimeoutError'

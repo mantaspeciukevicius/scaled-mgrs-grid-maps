@@ -17,6 +17,13 @@ class API(unittest.TestCase):
  def test_preview(self):self.assertTrue(self.c.post('/preview',json={}).content.startswith(b'\x89PNG'))
  def test_coords(self):
   r=self.c.post('/coordinates/encode',json={'lat':54.6872,'lon':25.2797});self.assertEqual(r.status_code,200);self.assertEqual(self.c.post('/coordinates/decode',json=r.json()).status_code,200)
+ def test_coordinate_cell_precision(self):
+  for precision in range(6):
+   encoded=self.c.post('/coordinates/encode',json={'lat':54.6872,'lon':25.2797,'precision':precision})
+   self.assertEqual(encoded.status_code,200)
+   result=self.c.post('/coordinates/decode',json=encoded.json())
+   self.assertEqual(result.status_code,200)
+   self.assertEqual(result.json()['cell_m'],10**(5-precision))
  def test_invalid(self):
   for body in [{'scale':1},{'lat':90},{'lon':24},{'path':'/etc/passwd'}]:self.assertEqual(self.c.post('/sheet',json=body).status_code,422)
  def test_remote_disabled(self):

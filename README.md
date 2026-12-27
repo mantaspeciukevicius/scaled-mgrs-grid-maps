@@ -34,7 +34,8 @@ supply known years by source ID. Sources without a verified year omit the field.
 
 The coordinate converter below the print controls converts in either direction
 as you type. It covers the app’s Lithuanian map area and leaves the print centre
-in place.
+in place. Decoding displays the cell centre and the MGRS square size, rather
+than implying that a coarse reference identifies an exact point.
 
 Town search uses local OpenStreetMap settlement names. House-number search
 requires a separate address dataset.
