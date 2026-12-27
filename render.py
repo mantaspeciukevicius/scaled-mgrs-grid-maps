@@ -1,7 +1,9 @@
 """Exact UTM extent, tiled ArcGIS exports, vector grid PDF. No persistent imagery cache."""
 import argparse, io, math, json, urllib.request, urllib.parse
 from pathlib import Path
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
+from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore
 from PIL import Image
 from reportlab.pdfgen import canvas
 from reportlab.lib.units import mm
@@ -75,11 +77,34 @@ def fetch(service,sr,b,size):
     im=Image.open(io.BytesIO(get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))).convert('RGB')
     if im.size!=size:raise RuntimeError('Unexpected image dimensions')
     return im
+# Bound concurrent provider exports across simultaneous map requests.
+remote_tile_slots = BoundedSemaphore(2)
+
 def mosaic(g,service,loader=fetch):
     *_,sr,b,W,H=g; out=Image.new('RGB',(W,H))
-    for (l,t,r,d),extent in tiles(b,W,H,limit=2048):
+    def load(tile):
+        (l,t,r,d),extent=tile
         check_render_cancelled()
-        out.paste(loader(service,sr,extent,(r-l,d-t)),(l,t))
+        with remote_tile_slots:
+            check_render_cancelled()
+            image=loader(service,sr,extent,(r-l,d-t))
+        return (l,t),image
+    iterator=iter(tiles(b,W,H,limit=2048))
+    with ThreadPoolExecutor(max_workers=2,thread_name_prefix='remote-tile') as pool:
+        pending=[]
+        try:
+            for tile in iterator:
+                check_render_cancelled()
+                pending.append(pool.submit(copy_context().run,load,tile))
+                if len(pending)==2:
+                    position,image=pending.pop(0).result()
+                    out.paste(image,position)
+            for future in pending:
+                check_render_cancelled()
+                position,image=future.result()
+                out.paste(image,position)
+        finally:
+            for future in pending: future.cancel()
     if all(low == high for low, high in out.getextrema()):
         suggestion = 'Try ORT10LT.' if service == 'aerial2' else 'Move the map or choose another source.'
         raise RemoteCoverageError(f'{SERVICES[service]} returned a blank map for this area. {suggestion}')

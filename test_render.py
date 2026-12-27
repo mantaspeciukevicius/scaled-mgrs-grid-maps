@@ -19,6 +19,24 @@ class Tests(unittest.TestCase):
   def loader(service,sr,b,size):
    im=Image.new('RGB',size,(11,22,33));im.putpixel((0,0),(255,255,255));return im
   im=mosaic(g,'topo',loader);self.assertEqual(im.size,g[-2:]);self.assertEqual(im.getpixel((1,1)),(11,22,33))
+ def test_parallel_mosaic_matches_serial(self):
+  import threading
+  from render import render_cancelled
+  g=geometry(54.6872,25.2797,'A3',True,25000)
+  barrier=threading.Barrier(2); calls=[]; lock=threading.Lock(); event=threading.Event()
+  def color(b): return (int(b[0])%256,int(b[1])%256,33)
+  def loader(service,sr,b,size):
+   self.assertIs(render_cancelled.get(),event)
+   with lock:
+    calls.append(b); first=len(calls)<=2
+   if first: barrier.wait(timeout=5)
+   return Image.new('RGB',size,color(b))
+  expected=Image.new('RGB',g[-2:])
+  for (l,t,r,d),b in tiles(g[5],*g[-2:],limit=2048): expected.paste(Image.new('RGB',(r-l,d-t),color(b)),(l,t))
+  token=render_cancelled.set(event)
+  try: actual=mosaic(g,'topo',loader)
+  finally: render_cancelled.reset(token)
+  self.assertEqual(actual.tobytes(),expected.tobytes())
  def test_blank_providers(self):
   from render import SERVICES
   g=geometry(55.265,25.775,'A4',True,25000,40)
