@@ -88,3 +88,28 @@ def test_navigation_revision_invalidates_dataset(tmp_path):
             assert api.navigation_tile(*args,second)==old
             assert draw.call_count==2
     finally: api.navigation_tile.cache_clear()
+
+
+def test_navigation_abandoned_render_stops_and_can_restart():
+    import asyncio
+    from unittest.mock import patch
+    import api
+    from render import render_cancelled
+    async def run():
+        started=asyncio.Event(); stopped=asyncio.Event(); calls=[]
+        async def loader(fn,*key):
+            event=render_cancelled.get(); calls.append(event); started.set()
+            if len(calls)==1:
+                while not event.is_set(): await asyncio.sleep(.001)
+                stopped.set(); return b'obsolete'
+            return b'fresh'
+        class Request:
+            async def is_disconnected(self): return started.is_set()
+        with patch.object(api,'run_in_threadpool',loader),patch.object(api,'navigation_slots',asyncio.Semaphore(2)):
+            try: await api.navigation_until_disconnect(Request(),35,2,1,2,'[]')
+            except api.HTTPException as e: assert e.status_code==499
+            else: raise AssertionError('Expected disconnect')
+            await asyncio.wait_for(stopped.wait(),1)
+            assert await api.shared_navigation_tile(35,2,1,2,'[]')==b'fresh'
+            assert calls[0].is_set() and not calls[1].is_set()
+    asyncio.run(run())

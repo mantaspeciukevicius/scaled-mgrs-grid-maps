@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from local_layers import ElevationCoverageError
-from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError,RenderCancelled,check_render_cancelled
+from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError,RenderCancelled,check_render_cancelled,render_cancelled
 from compose_map import compose
 from mgrs_lt import encode,decode,format_centre,transform
 from plus_codes import decode_plus_code
@@ -387,27 +387,57 @@ navigation_inflight = {}
 
 
 async def shared_navigation_tile(*key):
-    """Share a single render per tile; a disconnected caller cannot cancel it."""
-    task = navigation_inflight.get(key)
-    if task is None:
+    """Coalesce requests and stop obsolete work once the last waiter leaves."""
+    entry = navigation_inflight.get(key)
+    if entry is None:
+        cancellation = threading.Event()
         async def render_tile():
             async with navigation_slots:
-                return await run_in_threadpool(navigation_tile, *key)
+                token=render_cancelled.set(cancellation)
+                try:
+                    check_render_cancelled()
+                    return await run_in_threadpool(navigation_tile, *key)
+                finally:
+                    render_cancelled.reset(token)
 
         def finished(done):
-            if navigation_inflight.get(key) is done:
+            if navigation_inflight.get(key) is entry:
                 navigation_inflight.pop(key, None)
             if not done.cancelled():
-                done.exception()  # Retrieve errors even if all callers disconnected.
+                done.exception()
 
         task = asyncio.create_task(render_tile())
-        navigation_inflight[key] = task
+        entry={'task':task,'cancel':cancellation,'waiters':0}
+        navigation_inflight[key] = entry
         task.add_done_callback(finished)
-    return await asyncio.shield(task)
+    entry['waiters']+=1
+    try:
+        return await asyncio.shield(entry['task'])
+    finally:
+        entry['waiters']-=1
+        if not entry['waiters'] and not entry['task'].done():
+            entry['cancel'].set()
+            if navigation_inflight.get(key) is entry:
+                navigation_inflight.pop(key,None)
+
+
+async def navigation_until_disconnect(request, *key):
+    task=asyncio.create_task(shared_navigation_tile(*key))
+    try:
+        while not task.done():
+            if await request.is_disconnected():
+                raise HTTPException(499,'Navigation request disconnected')
+            await asyncio.wait((task,),timeout=.15)
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 @app.get('/navigation/tile/{zone}/{level}/{x}/{y}', include_in_schema=False)
-async def navigation_tile_get(zone: int, level: int, x: int, y: int, v: str = Query(default="", max_length=64)):
+async def navigation_tile_get(request: Request, zone: int, level: int, x: int, y: int, v: str = Query(default="", max_length=64)):
     span = 512 * 2**level if 1 <= level <= 8 else 0
     if zone not in (34, 35) or not span or not 150_000 - span <= x * span <= 850_000 or not 5_700_000 <= -y * span <= 6_500_000 + span:
         raise HTTPException(404, 'Tile outside the supported area')
@@ -415,7 +445,7 @@ async def navigation_tile_get(zone: int, level: int, x: int, y: int, v: str = Qu
     if not specs:
         raise HTTPException(503, 'Local navigation tiles unavailable')
     revision=navigation_revision(specs)
-    content = await shared_navigation_tile(zone, level, x, y, json.dumps(specs, sort_keys=True), revision)
+    content = await navigation_until_disconnect(request, zone, level, x, y, json.dumps(specs, sort_keys=True), revision)
     return Response(content, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300' if v==revision else 'no-store'})
 
 
