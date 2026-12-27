@@ -125,7 +125,7 @@ $('preparefiles').onclick = async () => {
                 return;
             }
             if (result?.state === 'pending') showPrintProgress($('exportstage'), result);
-            await new Promise(resolve => setTimeout(resolve, 750));
+            await waitForPrintPoll(result, signal, deadline);
         }
         throw Error('Print file preparation timed out. Try again.');
     } catch (error) {

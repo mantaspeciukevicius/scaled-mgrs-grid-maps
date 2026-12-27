@@ -135,6 +135,24 @@ window.addEventListener('pagehide',event=>{
 
 const printWaitMs = 600000;
 
+// Stay responsive at the front of the print queue. Longer waits are capped
+// so cancellations ahead of us become visible within three seconds.
+function waitForPrintPoll(result, signal, deadline) {
+    const position = result?.queue_position ?? 1;
+    const interval = 750 * Math.min(4, Math.max(1, position));
+    const delay = Math.min(interval, deadline - Date.now());
+    if (signal?.aborted || delay <= 0) return Promise.resolve();
+    return new Promise(resolve => {
+        const timer = setTimeout(finish, delay);
+        function finish() {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', finish);
+            resolve();
+        }
+        signal?.addEventListener('abort', finish, {once: true});
+    });
+}
+
 function showPrintProgress(element, result) {
     const message = result.queue_position
         ? `Waiting in line · #${result.queue_position}`
@@ -230,7 +248,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:printWait
             throw diagnostic(operation,'invalid-result',null,'The preview sent an invalid render status.',source,job);
         }
         if (kind === 'preview') showPrintProgress($('status'), result);
-        await new Promise(resolve=>setTimeout(resolve,750));
+        await waitForPrintPoll(kind === 'viewport' ? undefined : result, signal, deadline);
     }
     cancelRender(job);
     throw diagnostic(operation,'timeout',null,`No completed result after ${timeout/1000} seconds.`,source,job);

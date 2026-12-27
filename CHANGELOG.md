@@ -1,5 +1,9 @@
 # Development changelog
 
+## Adaptive queue polling
+
+Preview and export status checks slow down to 1.5, 2.25 and 3 seconds at positions 2, 3 and 4. Active jobs and the first waiting job retain 750 ms checks. Cancellation interrupts the wait.
+
 ## Local vector rendering
 
 Project, validate and clip local features in batches of up to 128, preserving drawing order, clipping geometry and labels.
