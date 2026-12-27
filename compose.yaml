@@ -6,11 +6,13 @@ services:
     ports:
       - "${MAP_BIND:-127.0.0.1}:${MAP_PORT:-8769}:8000"
     environment:
+      MAP_EXPORT_DIR: /var/lib/map-exports
       MAP_ERROR_LOG_DIR: /var/log/map-studio
       MAP_CONFIG: /config/config.json
       MAP_STARTUP_IMAGE: "${MAP_STARTUP_IMAGE:-}"
       ALLOW_REMOTE: "${ALLOW_REMOTE:-0}"
     volumes:
+      - print-exports:/var/lib/map-exports
       - error-logs:/var/log/map-studio
       - type: bind
         source: ${MAP_CONFIG_FILE:-./config.json}
@@ -46,3 +48,4 @@ services:
 
 volumes:
   error-logs:
+  print-exports:

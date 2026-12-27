@@ -3,6 +3,9 @@ import base64
 import io
 import re
 import logging
+import os
+import tempfile
+from weakref import WeakSet
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +13,7 @@ from secrets import compare_digest, token_urlsafe
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from render import RenderCancelled, check_render_cancelled, render_cancelled
@@ -27,6 +30,7 @@ jobs_lock=threading.Lock()
 executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-render')
 viewport_executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='map-viewport')
 MAX_RESULT_BYTES=96*1024*1024
+MAX_EXPORT_BYTES=512*1024*1024
 MAX_JOBS=24
 CHUNK_SIZE=96*1024
 JOB_TTL=180
@@ -50,7 +54,55 @@ def expire_render_jobs(now):
             del jobs[key]
 
 
+# Include downloads still open after a browser cleanup request.
+open_exports = WeakSet()
+
+
+class ExportFile:
+    """Anonymous file shared by a job and any downloads still in progress."""
+    def __init__(self, data):
+        self.file = tempfile.TemporaryFile(dir=os.getenv('MAP_EXPORT_DIR') or None)
+        self.size = self.file.write(data)
+        self.file.flush()
+        if self.size != len(data):
+            raise OSError('Incomplete export write')
+        open_exports.add(self)
+
+    def __len__(self):
+        return self.size
+
+    def __getitem__(self, region):
+        # Independent offsets allow simultaneous downloads of the same file.
+        start, stop, _ = region.indices(self.size)
+        return os.pread(self.file.fileno(), stop - start, start)
+
+    def chunks(self):
+        for start in range(0, self.size, CHUNK_SIZE):
+            yield self[start:start+CHUNK_SIZE]
+
+
+def store_export(result):
+    size = len(result['body']) + len(result.get('print_pdf', b''))
+    # Only the single print worker creates exports. Cleanup can only free space.
+    with jobs_lock:
+        expire_render_jobs(time.monotonic())
+        used = sum(map(len, open_exports))
+    if used + size > MAX_EXPORT_BYTES:
+        return {'status':507, 'detail':'Print storage is full. Try again in a few minutes.'}
+    try:
+        for field in ('body', 'print_pdf'):
+            if field in result:
+                result[field] = ExportFile(result[field])
+    except OSError:
+        logger.exception('Temporary export storage unavailable')
+        return {'status':507, 'detail':'Could not save print files. Please try again later.'}
+    result['export_bytes'] = size
+    return result
+
+
 def result_bytes(job):
+    if job.get('export_bytes'):
+        return 0
     return sum(len(job.get(key) or b'') for key in ('body', 'print_margin', 'print_pdf', 'thumbnail'))
 
 
@@ -78,7 +130,7 @@ def trim_finished_jobs(reserved_slots=0):
     for key, job in oldest_first:
         if len(jobs) + reserved_slots <= MAX_JOBS and retained <= MAX_RESULT_BYTES:
             break
-        if 'finished' in job:
+        if 'finished' in job and not job.get('export_bytes'):
             retained -= result_bytes(job)
             del jobs[key]
 
@@ -106,6 +158,8 @@ def render_job(job_id,kind,settings,request,render_payload):
     try:
         check_render_cancelled()
         result = render_payload(kind, settings, request, update_stage)
+        if kind in ('exports', 'png', 'pdf') and result['status'] == 200 and not cancellation.is_set():
+            result = store_export(result)
     except RenderCancelled:
         result={'detail':'Map rendering cancelled','status':409}
     except HTTPException as error:
@@ -173,6 +227,8 @@ def job_router(parse_job, render_payload):
             if sum(job['queue'] == queue and 'finished' not in job for job in jobs.values()) >= limit:
                 raise HTTPException(429,'The map queue is full. Try again shortly.')
             trim_finished_jobs(reserved_slots=1)
+            if len(jobs) >= MAX_JOBS:
+                raise HTTPException(429, 'All map slots are busy. Try again shortly.')
             cleanup_token=token_urlsafe(24)
             jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,
                           'stage':'Waiting for renderer','cleanup_token':cleanup_token.encode(),
@@ -302,10 +358,11 @@ def job_router(parse_job, render_payload):
             if body is None:
                 raise HTTPException(404,f'{label} expired or not found. Generate it again to get a new link.')
         logger.info('direct %s served id=%s bytes=%s',label,job_id,len(body))
-        if is_png:
-            return Response(body,media_type=media_type,headers={'Cache-Control':'no-store'})
-        return Response(body,media_type=media_type,headers={
-            'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store',
-        })
+        headers = {'Cache-Control':'no-store', 'Content-Length':str(len(body))}
+        if not is_png:
+            headers['Content-Disposition'] = 'attachment; filename="map.pdf"'
+        if isinstance(body, ExportFile):
+            return StreamingResponse(body.chunks(), media_type=media_type, headers=headers)
+        return Response(body, media_type=media_type, headers=headers)
 
     return router

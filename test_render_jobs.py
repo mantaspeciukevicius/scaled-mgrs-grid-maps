@@ -183,3 +183,51 @@ def test_thumbnail_shared_across_routes_and_reclaimed_first(monkeypatch):
         job['finished'] -= 181
         assert client.get('/print-view/abc/d').status_code == 404
         assert not render_jobs.jobs
+
+
+def test_five_exports_survive_preview_pressure(monkeypatch, tmp_path):
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+
+    jobs = {}
+    monkeypatch.setattr(render_jobs, 'jobs', jobs)
+    monkeypatch.setenv('MAP_EXPORT_DIR', str(tmp_path))
+    monkeypatch.setattr(render_jobs, 'MAX_RESULT_BYTES', 10)
+    image = b'png' * render_jobs.CHUNK_SIZE
+    pdf = b'%PDF-test'
+    monkeypatch.setattr(render_jobs, 'MAX_EXPORT_BYTES', 5 * (len(image) + len(pdf)))
+    def export():
+        return render_jobs.store_export(dict(body=image, print_pdf=pdf, status=200,
+            full_image=True, media_type='image/png', finished=monotonic(), ttl=900,
+            cleanup_token=b'token'))
+    for i in range(5):
+        jobs[f'{i:012x}'] = export()
+    assert export()['status'] == 507
+    assert not list(tmp_path.iterdir())
+    jobs['preview'] = dict(body=b'x'*11, finished=monotonic(), ttl=180)
+    render_jobs.trim_finished_jobs()
+    assert len(jobs) == 5 and 'preview' not in jobs
+    with TestClient(api.app) as client:
+        def download(key):
+            path = f'/print-file/{key}/map.'
+            png = client.get(path+'png')
+            assert png.content == image and int(png.headers['content-length']) == len(image)
+            assert client.get(path+'pdf').content == pdf
+            part = client.get(f'/map-render/result/{key}/part/2').json()
+            assert base64.b64decode(part['data']) == image[2*render_jobs.CHUNK_SIZE:]
+        with ThreadPoolExecutor(5) as pool:
+            list(pool.map(download, list(jobs)*2))
+        key = next(iter(jobs))
+        chunks = jobs[key]['body'].chunks()
+        first = next(chunks)
+        fd = jobs[key]['body'].file.fileno()
+        client.post('/map-render/cleanup', json={'tokens':{key:'token'}})
+        assert key not in jobs
+        assert export()['status'] == 507
+        assert first + b''.join(chunks) == image
+        import pytest
+        with pytest.raises(OSError):
+            os.fstat(fd)
+        assert export()['status'] == 200
+        render_jobs.expire_render_jobs(monotonic()+901)
+        assert not jobs

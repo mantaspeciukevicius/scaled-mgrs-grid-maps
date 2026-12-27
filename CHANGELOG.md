@@ -1,5 +1,10 @@
 # Development changelog
 
+## Export storage
+
+Separate temporary PDF and PNG storage from the preview cache. Stream downloads
+in chunks and preserve existing export links when the preview cache fills.
+
 ## Direct preview delivery
 
 Browsers now load the compact JPEG directly. Blocked or unreadable images fall back to the existing HTML and chunked delivery paths.

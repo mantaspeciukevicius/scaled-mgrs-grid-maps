@@ -121,7 +121,12 @@ details. The repository defaults leave the remote allowlist empty.
 ## Generated file retention
 
 The renderer keeps finished previews and navigation images in memory for up
-to three minutes and print exports for up to 15 minutes. A background sweep
+to three minutes within a 96 MiB budget. PDF and full-size PNG downloads use
+anonymous temporary files in the Docker volume `print-exports` for up to
+15 minutes. The 512 MiB export budget includes downloads still in progress.
+When full, the server declines new exports and keeps existing links valid.
+The operating system frees each file after its job and last download release
+it, including on server shutdown. A background sweep
 removes expired results within 30 seconds. Temporary render files are removed
 when the render finishes. The app asks the server to discard its results when
 the tab closes or leaves the page. If the browser cannot deliver that request,
