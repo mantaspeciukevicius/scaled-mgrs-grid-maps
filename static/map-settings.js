@@ -1,0 +1,32 @@
+'use strict';
+const healthReady=request('/health').then(r=>r.json()).then(h=>{$('health').textContent=`v${h.version} | ${h.remote_enabled?'Remote enabled':'Local only'}`;for(const o of $('mode').options){if(['aerial','topo','detail','hybrid'].includes(o.value)&&!h.remote_enabled)o.disabled=true;if(['local','hybrid'].includes(o.value)&&!h.local_configured)o.disabled=true;}});
+
+const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{
+    baseCatalog=c.bases;
+    const sourceOrder=['topo','aerial','aerial2','detail','grpk_local','osm','blank'];
+    for(const id of sourceOrder){
+        const source=baseCatalog.find(item=>item.id===id);
+        if(!source)continue;
+        const name=source.year?`${sourceLabels[id]} (${source.year})`:sourceLabels[id];
+        const option=new Option(name,id);
+        option.disabled=!source.available;
+        $('base').add(option);
+    }
+    const available=id=>baseCatalog.some(source=>source.id===id&&source.available);
+    if(available('topo')){
+        $('base').value='topo';
+        $('style').value='topographic';
+    }else if(available('osm')){
+        $('base').value='osm';
+        $('style').value='street';
+    }
+    for(const l of c.overlays){const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';check.value=l.id;check.disabled=!l.available;const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.disabled=!l.available;range.setAttribute('aria-label',l.id+' opacity');label.append(check,' '+(({forest_lines:'Forest rides and quarter lines',forest_boundaries:'Forest boundaries'})[l.id]||l.id),range);$('overlays').append(label);}
+});
+
+const presetKey='map-print-studio-presets-v12';
+function saved(){try{return JSON.parse(localStorage.getItem(presetKey)||'{}');}catch{return {};}}
+function refreshPresets(){ $('preset').replaceChildren(new Option('Select saved configuration',''));for(const n of Object.keys(saved()))$('preset').add(new Option(n,n));}
+$('savepreset').onclick=()=>{const n=prompt('Configuration name');if(!n||!n.trim())return;const all=saved();Object.defineProperty(all,n.trim(),{value:payload(),enumerable:true,configurable:true,writable:true});localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();$('preset').value=n.trim();};
+$('deletepreset').onclick=()=>{const all=saved();delete all[$('preset').value];localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();};
+$('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(const k of ['lat','lon','paper','scale','mode','interval'])$(k).value=p[k];$('orientation').value=p.landscape?'landscape':'portrait';$('contours').checked=p.contours;$('grid').checked=p.grid!==false;$('style').value='custom';$('base').value=p.base||'legacy';for(const e of document.querySelectorAll('#overlays input[type=checkbox]')){e.checked=!e.disabled&&Object.hasOwn(p.overlays||{},e.value);if(e.checked)$(e.value+'-opacity').value=p.overlays[e.value]*100;}if(!$('base').value||$('base').selectedOptions[0]?.disabled){$('status').textContent='Saved base unavailable';return;}last=null;clearPrintImage();syncContourInterval();task(()=>workspace());};
+refreshPresets();

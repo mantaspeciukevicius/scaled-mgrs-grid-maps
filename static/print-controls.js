@@ -1,0 +1,148 @@
+'use strict';
+function previewIsCurrent() {
+    return last!==null && !$('preview').hidden && JSON.stringify(last)===JSON.stringify(payload());
+}
+
+function syncPreviewAction() {
+    const form=$('settings');
+    const button=$('updatepreview');
+    const prompt=$('previewprompt');
+    const valid=form.matches(':valid')&&!$('base').selectedOptions[0]?.disabled
+        &&!$('style').selectedOptions[0]?.disabled;
+    const current=valid&&previewIsCurrent();
+    button.disabled=busy||!valid;
+    button.classList.toggle('preview-next',valid&&!busy&&!current);
+    button.textContent=last?'1. Update preview':'1. Generate preview';
+    prompt.hidden=busy||current;
+    prompt.textContent=valid?'Select button 1 to see your map.':'Choose a map source and print style in step 2.';
+    const prepare = $('preparefiles');
+    prepare.hidden=!current||!$('download').hidden||!$('exportprogress').hidden;
+    prepare.classList.toggle('preview-next', !prepare.hidden && !busy);
+}
+
+let expiryTimer;
+
+function clearExportLinks() {
+    clearTimeout(expiryTimer);
+    $('fileexpiry').hidden=true;
+    $('pdfhint').hidden=true;
+    for(const id of ['fullimage','directpdf','download']){
+        $(id).hidden=true;
+        $(id).removeAttribute('href');
+    }
+    syncPreviewAction();
+}
+
+function contourOverlayControl() {
+    return document.querySelector('#overlays input[type=checkbox][value=contours]');
+}
+
+function syncContourInterval() {
+    const builtIn = baseHasContours();
+    const custom = contourOverlayControl();
+    $('contour-row').hidden = builtIn;
+    if (custom) custom.closest('label').hidden = builtIn;
+    if (builtIn) {
+        $('contours').checked = false;
+        if (custom) custom.checked = false;
+    }
+    $('contour-interval').hidden = builtIn || !$('contours').checked;
+}
+
+$('settings').addEventListener('change',event=>{
+    const overlay=contourOverlayControl();
+    if(event.target.id==='contours'){
+        if(overlay&&!$('contours').checked)overlay.checked=false;
+        syncContourInterval();
+    }else if(event.target===overlay){
+        $('contours').checked=overlay.checked;
+        syncContourInterval();
+    }
+    if(event.target.matches('#lat,#lon,#paper,#orientation,#scale,#contours,#grid,#interval,#base,#style,#overlays input')){
+        $('retrywithoutterrain').hidden=true;
+        clearExportLinks();
+    }
+    if(viewLast&&event.target.matches('#paper,#orientation,#scale')){
+        refreshPrintViewport();
+    }
+});
+
+let exportController;
+let exportJob;
+
+$('stopexport').onclick = () => {
+    exportController?.abort();
+    cancelRender(exportJob);
+};
+
+$('preparefiles').onclick = async () => {
+    if (busy || exportController || !previewIsCurrent()) return;
+    const settings = payload();
+    const controller = new AbortController();
+    const {signal} = controller;
+    exportController = controller;
+    exportJob = undefined;
+    clearExportLinks();
+    $('exportstatus').textContent = '';
+    $('exportprogress').hidden = false;
+    $('exportstage').textContent = 'Preparing print files…';
+    syncPreviewAction();
+    try {
+        const start = () => request(`/map-render/start/exports/${newAttempt()}`, settings,
+            'application/json', '/pdf', undefined, undefined, undefined, signal);
+        const response = await start().catch(error => {
+            if (!error.gatewayBlocked) throw error;
+            return start();
+        });
+        const job = rememberRender(await response.json(), false);
+        exportJob = job;
+        const deadline = Date.now() + printWaitMs;
+        let poll = 0;
+        let blocked = 0;
+        while (Date.now() < deadline) {
+            signal.throwIfAborted();
+            let result;
+            try {
+                const status = await request(`/map-render/result/${job}/poll/${++poll}`, undefined,
+                    'application/json', '/pdf', sourceLabels[settings.base || settings.mode], undefined, job, signal);
+                result = await status.json();
+                blocked = 0;
+            } catch (error) {
+                if (!error.gatewayBlocked || ++blocked > 3) throw error;
+            }
+            if (result?.state === 'ready') {
+                if (JSON.stringify(payload()) !== JSON.stringify(settings)) {
+                    cancelRender(job);
+                    $('exportstatus').textContent = 'Map changed. Update the preview and prepare new files.';
+                    return;
+                }
+                $('download').href = $('directpdf').href = `/print-file/${job}/map.pdf`;
+                $('fullimage').href = `/print-file/${job}/map.png`;
+                for (const id of ['download','directpdf','fullimage','pdfhint']) $(id).hidden = false;
+                const seconds = result.expires_in ?? 900;
+                const expires = new Date(Date.now() + seconds * 1000);
+                $('fileexpiry').textContent = `Download links expire by ${expires.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}.`;
+                $('fileexpiry').hidden = false;
+                expiryTimer = setTimeout(() => {
+                    clearExportLinks();
+                    $('exportstatus').textContent = 'Download links expired. Prepare the files again.';
+                }, seconds * 1000);
+                return;
+            }
+            if (result?.state === 'pending') showPrintProgress($('exportstage'), result);
+            await new Promise(resolve => setTimeout(resolve, 750));
+        }
+        throw Error('Print file preparation timed out. Try again.');
+    } catch (error) {
+        cancelRender(exportJob);
+        $('exportstatus').textContent = signal.aborted ? 'File preparation stopped.' : error.message;
+        if (!signal.aborted && !error.reported) reportClientError('ui');
+        if (!signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
+    } finally {
+        exportController = undefined;
+        exportJob = undefined;
+        $('exportprogress').hidden = true;
+        syncPreviewAction();
+    }
+};
+

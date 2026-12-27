@@ -1,0 +1,90 @@
+'use strict';
+const cancelButtons=[...document.querySelectorAll('.cancel-operation')];
+for(const button of cancelButtons){
+    button.onclick=()=>{
+        operationController?.abort();
+        cancelRender(activeRenderJob);
+    };
+}
+
+async function task(fn) {
+    if(busy)return;
+    if(zoomTimer&&fn!==finishZoom){
+        clearTimeout(zoomTimer);
+        zoomTimer=null;
+        viewZoom=viewLast.zoom;
+        resetViewTransform();
+    }
+    busy=true;
+    const controller=new AbortController();
+    operationController=controller;
+    activeRenderJob=undefined;
+    const buttons=[...document.querySelectorAll('button:not(.cancel-operation)')];
+    for(const button of buttons)button.disabled=true;
+    for(const button of cancelButtons)button.hidden=false;
+    $('retrywithoutterrain').hidden=true;
+    $('status').textContent='Working…';
+    $('status').classList.add('loading-dots');
+    syncPreviewAction();
+    try {
+        await fn();
+        $('status').textContent=controller.signal.aborted?'Stopped.':'';
+    }catch(error){
+        $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
+        if (!controller.signal.aborted && !error.reported) reportClientError('ui');
+        if (!controller.signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
+    }finally{
+        operationController=null;
+        $('status').classList.remove('loading-dots');
+        busy=false;
+        for(const button of cancelButtons)button.hidden=true;
+        for(const button of buttons)button.disabled=false;
+        syncPreviewAction();
+        if(printViewportPending)queueMicrotask(refreshPrintViewport);
+    }
+}
+function clearPrintImage() {
+    $('retrywithoutterrain').hidden=true;
+    printContext?.bitmap?.close();
+    printContext=null;
+    dragCanvas.hidden=true;
+    $('preview').hidden=true;
+    clearExportLinks();
+    $('directpreview').hidden=true;
+    $('directpreview').removeAttribute('href');
+}
+
+async function preview(p=payload()) {
+    if(p.overlays?.contours){
+        $('contours').checked=true;
+        p={...p,contours:true};
+    }
+    syncContourInterval();
+    if(!$('base').value)throw Error('Choose a map source in step 2.');
+    if(!$('style').value)throw Error('Choose a print style in step 2.');
+    $('printpanel').hidden=false;
+    $('previewloading').hidden = false;
+    let s;
+    try {
+        s=await paintMap($('preview'),'preview',p);
+    } finally {
+        $('previewloading').hidden = true;
+    }
+    showCentre(p.lat,p.lon);
+    last=p;
+    clearExportLinks();
+    preparePrintDrag(s);
+    $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
+    $('coords').textContent=s.center_mgrs_10m;
+}
+$('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
+$('retrywithoutterrain').onclick = () => task(() => {
+    $('contours').checked = false;
+    for (const layer of ['contours', 'hillshade']) {
+        const input = document.querySelector(`#overlays input[type=checkbox][value="${layer}"]`);
+        if (input) input.checked = false;
+    }
+    $('style').value = 'custom';
+    return preview();
+});
+
