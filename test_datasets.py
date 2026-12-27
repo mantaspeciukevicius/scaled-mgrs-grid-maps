@@ -51,3 +51,14 @@ class DatasetTests(unittest.TestCase):
    actual,_=api.custom_image(settings,g)
    self.assertEqual(load.call_count,1)
    self.assertEqual(actual.tobytes(),expected.convert('RGB').tobytes())
+
+ def test_render_resource_caches(self):
+  from datasets import coordinate_transformer,label_font
+  from concurrent.futures import ThreadPoolExecutor
+  a=coordinate_transformer(4326,32635)
+  self.assertIs(a,coordinate_transformer(4326,32635))
+  self.assertEqual(a.transform(25,55),coordinate_transformer(4326,32635).transform(25,55))
+  f=label_font(12);self.assertIs(f,label_font(12));self.assertIsNot(f,label_font(12,True))
+  with ThreadPoolExecutor(max_workers=1) as pool:
+   other=pool.submit(label_font,12).result()
+   self.assertIsNot(f,other)

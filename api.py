@@ -13,7 +13,7 @@ from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from local_layers import ElevationCoverageError
 from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError,RenderCancelled,check_render_cancelled
 from compose_map import compose
-from mgrs_lt import encode,decode,format_centre
+from mgrs_lt import encode,decode,format_centre,transform
 from plus_codes import decode_plus_code
 from place_search import load_places, search_places
 from render_jobs import expire_render_jobs, job_router, jobs_lock
@@ -291,7 +291,6 @@ def preview(s:Sheet,request:Request):return render_request(s,True,request.state.
 def download(s:Sheet,request:Request):return render_request(s,False,request.state.request_id)
 
 from fastapi.staticfiles import StaticFiles
-from pyproj import Transformer
 class Move(Sheet):
     navigation: bool = False
     east_fraction:float=Field(ge=-2,le=2)
@@ -300,7 +299,7 @@ class Move(Sheet):
 def move(s:Move):
     _,_,_,_,sr,b,_,_=geom(s, require_single_zone=not s.navigation)
     x=(b[0]+b[2])/2+s.east_fraction*(b[2]-b[0]); y=(b[1]+b[3])/2+s.north_fraction*(b[3]-b[1])
-    lon,lat=Transformer.from_crs(sr,4326,always_xy=True).transform(x,y)
+    lon,lat=transform(sr-32600,True).transform(x,y)
     try:
         target=Sheet(**{**s.model_dump(exclude={'east_fraction','north_fraction','navigation'}),'lat':lat,'lon':lon})
     except ValidationError as error:

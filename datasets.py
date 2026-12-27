@@ -2,6 +2,8 @@
 from collections import defaultdict
 from math import floor
 import fiona
+from functools import lru_cache
+from threading import local
 from pyproj import Transformer
 from shapely.geometry import shape, box
 from shapely import transform
@@ -11,7 +13,21 @@ import contourpy
 from render import check_render_cancelled
 from local_layers import elevation
 
+@lru_cache(maxsize=64)
+def coordinate_transformer(source, target):
+    return Transformer.from_crs(source,target,always_xy=True)
+
+
+_font_local = local()
+
 def label_font(size, bold=False):
+    # FreeType font objects stay in their owning render thread.
+    if not hasattr(_font_local, 'load'):
+        _font_local.load = lru_cache(maxsize=32)(_load_label_font)
+    return _font_local.load(size, bold)
+
+
+def _load_label_font(size, bold=False):
     family = 'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
     try:
         return ImageFont.truetype(family, size)
@@ -26,8 +42,8 @@ def features(g,path,layer,kind, name_field=None, class_field=None, include_class
     *_,sr,b,w,h=g
     with fiona.open(path,layer=layer) as src:
         if not src.crs: raise ValueError('Missing source CRS')
-        to_src=Transformer.from_crs(sr,src.crs,always_xy=True)
-        to_map=Transformer.from_crs(src.crs,sr,always_xy=True)
+        to_src=coordinate_transformer(sr,src.crs.to_wkt())
+        to_map=coordinate_transformer(src.crs.to_wkt(),sr)
         bounds=to_src.transform_bounds(*b,densify_pts=21)
         clip=box(*b)
         for index, f in enumerate(src.filter(bbox=bounds)):
