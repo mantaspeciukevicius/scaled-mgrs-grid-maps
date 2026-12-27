@@ -1,5 +1,9 @@
 """Exact UTM extent, tiled ArcGIS exports, vector grid PDF. No persistent imagery cache."""
 import zone_grid
+import http.client
+import time
+import logging
+import urllib.error
 import argparse, io, math, json, urllib.request, urllib.parse
 from pathlib import Path
 from contextvars import ContextVar, copy_context
@@ -64,22 +68,61 @@ def tiles(b,W,H,limit=1024):
         for left in range(0,W,limit):
             right,bottom=min(left+limit,W),min(top+limit,H)
             yield (left,top,right,bottom),(x0+(x1-x0)*left/W,y1-(y1-y0)*bottom/H,x0+(x1-x0)*right/W,y1-(y1-y0)*top/H)
-def fetch(service,sr,b,size):
-    q=dict(bbox=','.join(map(str,b)),bboxSR=sr,imageSR=sr,size=','.join(map(str,size)),format='png32',transparent='false',f='json')
-    def get(url):
+class ProviderUnavailable(RuntimeError):
+    """The provider failed before returning a verifiable map."""
+
+
+class ProviderTransportError(ProviderUnavailable):
+    """Retrying a smaller preview cannot resolve a transport failure."""
+
+
+def _provider_get(url):
+    req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.geoportal.lt/'})
+    for attempt in range(2):
         check_render_cancelled()
-        req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.geoportal.lt/'})
-        with urllib.request.urlopen(req,timeout=60) as r:return r.read()
-    j=json.loads(get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))
+        try:
+            with urllib.request.urlopen(req,timeout=60) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code not in (408, 500, 502, 503, 504) or (error.headers or {}).get('Retry-After'):
+                raise
+            if attempt: raise
+        except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.IncompleteRead):
+            if attempt: raise
+        logging.getLogger('uvicorn.error').warning('Geoportal request interrupted, retrying once')
+        event = render_cancelled.get()
+        if event is not None:
+            event.wait(.5)
+        else:
+            time.sleep(.5)
+
+
+def fetch(service,sr,b,size):
+    try:
+        return _fetch_verified(service,sr,b,size)
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RuntimeError) as error:
+        logging.getLogger('uvicorn.error').warning('Provider export failed: %s (%s)', SERVICES[service], type(error).__name__)
+        failure = ProviderTransportError if isinstance(error,(OSError,http.client.HTTPException)) else ProviderUnavailable
+        raise failure(f'{SERVICES[service]} could not supply a verified map. Retry or choose another source.') from error
+
+
+def _fetch_verified(service,sr,b,size):
+    q=dict(bbox=','.join(map(str,b)),bboxSR=sr,imageSR=sr,size=','.join(map(str,size)),format='png32',transparent='false',f='json')
+    j=json.loads(_provider_get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))
     if 'error' in j:raise RuntimeError(j['error'])
     ext=j['extent']; actual=[ext[k] for k in ('xmin','ymin','xmax','ymax')]
+    if not all(math.isfinite(value) for value in actual):
+        raise ValueError('Invalid export extent')
+    if (j.get('width',size[0]),j.get('height',size[1])) != size:
+        raise ValueError('Unexpected metadata dimensions')
     # ArcGIS may adjust extent for pixel aspect ratio; reject material shifts.
     tolerance=max((b[2]-b[0])/size[0],(b[3]-b[1])/size[1])*0.6
     if max(abs(a-c) for a,c in zip(actual,b))>tolerance:raise RuntimeError('Unexpected export extent')
     # Geoportal returns HTTP temporary URLs which may not exist over HTTPS.
     # Request the same export directly over HTTPS instead of following them.
     q['f']='image'
-    im=Image.open(io.BytesIO(get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))).convert('RGB')
+    im=Image.open(io.BytesIO(_provider_get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))).convert('RGB')
     if im.size!=size:raise RuntimeError('Unexpected image dimensions')
     return im
 # Bound concurrent provider exports across simultaneous map requests.
@@ -110,10 +153,15 @@ def mosaic(g,service,loader=fetch):
                 out.paste(image,position)
         finally:
             for future in pending: future.cancel()
-    if all(low == high for low, high in out.getextrema()):
+    check_coverage(out,service)
+    return out
+
+
+def check_coverage(image, service):
+    if all(low == high for low, high in image.getextrema()):
         suggestion = 'Try ORT10LT.' if service == 'aerial2' else 'Move the map or choose another source.'
         raise RemoteCoverageError(f'{SERVICES[service]} returned a blank map for this area. {suggestion}')
-    return out
+
 def draw_square_table(c, page_height, zone, bounds):
     rows = squares_on_sheet(zone, bounds)
     cell_width = 28*mm if any(len(cell)>1 for row in rows for cell in row) else 15*mm

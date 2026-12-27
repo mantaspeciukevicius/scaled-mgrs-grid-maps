@@ -1,5 +1,12 @@
 # Development changelog
 
+## Recoverable map generation failures
+
+- Retry an interrupted Geoportal read once, keeping the original tile extent and dimensions. Honour access denials, rate limits and Retry-After.
+- Reject invalid metadata and detect an empty print rectangle even if its surrounding preview has imagery.
+- Offer an explicit local OpenStreetMap preview when the selected remote source fails. Keep the centre, scale, paper and selected overlays.
+- Resume polling after brief connection failures and reuse the original request key if the browser loses the start response.
+
 ## Dual-zone MGRS sheets
 
 Allow previews and downloads across 24°E. Draw the native 1 km grids of UTM

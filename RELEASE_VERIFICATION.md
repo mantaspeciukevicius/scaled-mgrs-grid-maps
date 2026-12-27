@@ -138,3 +138,12 @@ pairs passed validation. Six navigation tiles took 9.65 seconds cold and
 host with a mixture of A4 and A3 sheets in both zones. Remote providers,
 Cloudflare, mobile network latency and physical printers remain unmeasured
 by this benchmark.
+
+
+## Generation recovery checks, 28 December 2026
+
+- A geometry sweep covered 800 near-corner crossings at 24°E, including both paper sizes, orientations and scales.
+- At 56°N, 24°E a live TOP50LKS preview and PDF succeeded with 34U, 34V, 35U and 35V references. A local OSM sheet at 56°N, 23.315°E showed both latitude bands.
+- Local GRPK at Klaipėda and TOP50LKS at 54.85545, 23.94803 generated previews.
+- At Labanoras, ORT2LT returned a blank map. Mobile Chromium switched to local OpenStreetMap through the recovery button, displayed the preview and enabled export.
+- Simulated disconnects and provider limits are covered by `node --test test_polling.mjs` and `python -m pytest test_provider_recovery.py`.

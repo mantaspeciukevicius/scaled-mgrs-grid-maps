@@ -31,6 +31,10 @@ function diagnostic(path,type,response,detail,source,job) {
     const error=new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
     reportClientError(type, response, job);
     error.reported=true;
+    error.transient = type==='network' || type==='timeout' ||
+        (!id && [408,502,503,504].includes(response?.status) && !response.headers.get('Retry-After'));
+    error.providerFailure = ['/preview','/pdf'].includes(path) &&
+        (detail.includes('returned a blank map') || detail.includes('could not supply a verified map'));
     error.gatewayBlocked=response?.status===403&&!id;
     error.terrainCoverage=response?.status===422 &&
         /^(No elevation data for this area|Elevation data covers only part of this area)/.test(detail);
@@ -87,7 +91,12 @@ async function receivePrint(get,size,operation,source,job,signal) {
             retries=0;
             $('status').textContent=`Receiving ${routeLabels[operation].toLowerCase()} for ${source}… ${Math.floor(100*offset/size)}%`;
         }catch(error){
-            if(signal?.aborted || !error.gatewayBlocked)throw error;
+            if(signal?.aborted)throw error;
+            if(error.transient && retries++ < 2){
+                await new Promise(resolve=>setTimeout(resolve,500));
+                continue;
+            }
+            if(!error.gatewayBlocked)throw error;
             if(chunkSize>4*1024){
                 chunkSize=Math.max(4*1024,Math.floor(chunkSize/3));
             }else if(++retries>2){
@@ -166,7 +175,7 @@ async function startRender(kind, settings, operation, source, signal) {
     try {
         return await start();
     } catch (error) {
-        if (!error.gatewayBlocked || kind === 'viewport' || signal?.aborted) throw error;
+        if (!(error.gatewayBlocked || error.transient) || kind === 'viewport' || signal?.aborted) throw error;
         return start();
     }
 }
@@ -189,7 +198,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:printWait
             result=await get(`/poll/${++poll}`);
             blockedPolls=0;
         }catch(error){
-            if(!error.gatewayBlocked || kind==='viewport' || ++blockedPolls>3)throw error;
+            if(!(error.gatewayBlocked || error.transient) || kind==='viewport' || ++blockedPolls>3)throw error;
             await new Promise(resolve=>setTimeout(resolve,300));
             continue;
         }

@@ -60,6 +60,7 @@ $('settings').addEventListener('change',event=>{
     }
     if(event.target.matches('#lat,#lon,#paper,#orientation,#scale,#contours,#grid,#interval,#base,#style,#overlays input')){
         $('retrywithoutterrain').hidden=true;
+        $('retrylocal').hidden=true;
         clearExportLinks();
     }
     if(viewLast&&event.target.matches('#paper,#orientation,#scale')){
@@ -103,7 +104,7 @@ $('preparefiles').onclick = async () => {
                 result = await status.json();
                 blocked = 0;
             } catch (error) {
-                if (!error.gatewayBlocked || ++blocked > 3) throw error;
+                if (!(error.gatewayBlocked || error.transient) || ++blocked > 3) throw error;
             }
             if (result?.state === 'ready') {
                 if (JSON.stringify(payload()) !== JSON.stringify(settings)) {
@@ -132,6 +133,7 @@ $('preparefiles').onclick = async () => {
         cancelRender(exportJob);
         $('exportstatus').textContent = signal.aborted ? 'File preparation stopped.' : error.message;
         if (!signal.aborted && !error.reported) reportClientError('ui');
+        if (!signal.aborted && error.providerFailure) offerLocalMap();
         if (!signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
     } finally {
         exportController = undefined;

@@ -23,6 +23,7 @@ async function task(fn) {
     for(const button of buttons)button.disabled=true;
     for(const button of cancelButtons)button.hidden=false;
     $('retrywithoutterrain').hidden=true;
+    $('retrylocal').hidden=true;
     $('status').textContent='Working…';
     $('status').classList.add('loading-dots');
     syncPreviewAction();
@@ -32,6 +33,7 @@ async function task(fn) {
     }catch(error){
         $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
         if (!controller.signal.aborted && !error.reported) reportClientError('ui');
+        if (!controller.signal.aborted && error.providerFailure) offerLocalMap();
         if (!controller.signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;
     }finally{
         operationController=null;
@@ -45,6 +47,7 @@ async function task(fn) {
 }
 function clearPrintImage() {
     $('retrywithoutterrain').hidden=true;
+    $('retrylocal').hidden=true;
     printContext?.bitmap?.close();
     printContext=null;
     dragCanvas.hidden=true;
@@ -91,3 +94,15 @@ $('retrywithoutterrain').onclick = () => task(() => {
     return preview();
 });
 
+
+function offerLocalMap() {
+    $('retrylocal').hidden = !baseCatalog.some(base => base.id==='osm' && base.available);
+}
+
+$('retrylocal').onclick = () => {
+    $('base').value='osm';
+    $('base').dispatchEvent(new Event('change', {bubbles:true}));
+    $('style').value='custom';
+    $('exportstatus').textContent='';
+    task(() => preview());
+};

@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from local_layers import ElevationCoverageError
-from render import geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError,RenderCancelled,check_render_cancelled,render_cancelled
+from render import ProviderUnavailable,ProviderTransportError,check_coverage,geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError,RenderCancelled,check_render_cancelled,render_cancelled
 from compose_map import compose
 from mgrs_lt import encode,decode,format_centre,transform
 from plus_codes import decode_plus_code
@@ -261,12 +261,14 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
                 margin_bounds=(x0-dx,y0-dy,x1+dx,y1+dy)
                 margin_image,attr=image(s,(pw,ph,w*(width+2*px)/width,h*(height+2*py)/height,
                     sr,margin_bounds,width+2*px,height+2*py))
-            except RenderCancelled:
+            except (RenderCancelled, ProviderTransportError):
                 raise
             except Exception:
                 logger.warning('Surrounding print map failed id=%s',request_id,exc_info=True)
             if margin_image is not None:
                 im=margin_image.crop((px,py,px+width,py+height))
+                if (s.base or s.mode) in SERVICES:
+                    check_coverage(im, s.base or s.mode)
         if margin_image is None:
             im,attr=image(s,g)
         with tempfile.TemporaryDirectory() as d:
@@ -296,6 +298,7 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
                     response.print_margin=buffer.getvalue()
                 return response
             return Response(p.read_bytes(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename="map.pdf"','Cache-Control':'no-store'})
+    except ProviderUnavailable as e:raise HTTPException(502,str(e)) from e
     except (RemoteCoverageError, ElevationCoverageError) as e:raise HTTPException(422,str(e)) from e
     except (HTTPException, RenderCancelled):raise
     except Exception as e:
@@ -548,6 +551,7 @@ def viewport(s:View,request:Request):
                     py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill=grid_color)
         if attr:d.text((8,H-18),attr.encode('ascii','replace').decode(),fill='black')
         buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
+    except ProviderUnavailable as e:raise HTTPException(502,str(e)) from e
     except (RemoteCoverageError, ElevationCoverageError) as e:raise HTTPException(422,str(e)) from e
     except (HTTPException, RenderCancelled):raise
     except Exception as e:

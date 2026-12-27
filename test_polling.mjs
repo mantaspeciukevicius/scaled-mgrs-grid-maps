@@ -62,3 +62,41 @@ test('polling respects the deadline and wakes on cancellation', async () => {
     await waiting;
     assert.ok(cleared);
 });
+
+test('a dropped start response preserves the same idempotency key', async()=>{
+    const {context}=client();
+    const keys=[];
+    context.request=async (...args)=>{
+        keys.push(args.at(-1)['Idempotency-Key']);
+        if(keys.length===1) throw Object.assign(new Error('network'),{transient:true});
+        return Response.json({job:'one'});
+    };
+    const response=await context.startRender('preview',{},'/preview','TOP50LKS');
+    assert.equal((await response.json()).job,'one');
+    assert.equal(keys.length,2);
+    assert.equal(keys[0],keys[1]);
+});
+
+for (const kind of ['preview','exports']) {
+    test(kind+' survives dropped polls without resubmitting', async () => {
+        const {context,$}=client();
+        let starts=0,polls=0;
+        Object.assign(context,{
+            startRender:async()=>{starts++;return Response.json({job:'same'});},
+            request:async path=>{
+                assert.match(path,/result\/same\/poll/);
+                if(++polls<3)throw Object.assign(new Error('network'),{transient:true});
+                return Response.json({state:'ready'});
+            },
+            previewIsCurrent:()=>true,clearExportLinks(){},syncPreviewAction(){},
+        });
+        if(kind==='exports'){
+            await $('preparefiles').onclick();
+            assert.equal($('download').hidden,false);
+        } else {
+            assert.equal((await context.renderMap(kind,context.payload())).job,'same');
+        }
+        assert.equal(starts,1);
+        assert.equal(polls,3);
+    });
+}
