@@ -1,6 +1,7 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
 import math
 import hashlib
+from copy import deepcopy
 from functools import lru_cache
 import asyncio,base64,io,json,logging,os,tempfile,threading,time
 from contextlib import asynccontextmanager, suppress
@@ -134,9 +135,17 @@ class Coordinate(BaseModel):
     precision:int=Field(5,ge=0,le=5)
 class Reference(BaseModel):
     mgrs:str=Field(max_length=32)
+@lru_cache(maxsize=4)
+def _read_config(path, signature):
+    return json.loads(Path(path).read_text())
+
+
 def config():
     p=os.getenv('MAP_CONFIG')
-    return json.loads(Path(p).read_text()) if p else {}
+    if not p:return {}
+    stat=Path(p).stat()
+    signature=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
+    return deepcopy(_read_config(p,signature))
 def geom(s,dpi=300,*,require_single_zone=True):
     try:return geometry(s.lat,s.lon,s.paper,s.landscape,s.scale,dpi,require_single_zone=require_single_zone)
     except ValueError as e:raise HTTPException(422,str(e)) from e
@@ -354,7 +363,8 @@ def navigation_layout(settings: str = Query(max_length=4096)):
     span = (east - west) * view.zoom
     level = round(math.log2(span / view.width))
     metres_per_tile = 512 * 2**level
-    groups = config().get('vector_groups', {})
+    cfg = config()
+    groups = cfg.get('vector_groups', {})
     if not groups.get('osm') or not navigation_specs(groups):
         raise HTTPException(503, 'Local navigation tiles unavailable')
     return {
@@ -362,7 +372,7 @@ def navigation_layout(settings: str = Query(max_length=4096)):
         'x': (west + east - span) / (2 * metres_per_tile),
         'y': -(south + north + span * h / w) / (2 * metres_per_tile),
         'tilePixels': metres_per_tile * view.width / span,
-        'credit': config().get('group_attribution', {}).get('osm', '© OpenStreetMap contributors'),
+        'credit': cfg.get('group_attribution', {}).get('osm', '© OpenStreetMap contributors'),
         'revision': navigation_revision(navigation_specs(groups)),
     }
 

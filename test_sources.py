@@ -48,3 +48,26 @@ def test_topographic_base_ignores_extra_contours(monkeypatch):
     bases = {base['id']: base for base in api.sources()['bases']}
     assert bases['topo']['includes_contours']
     assert not bases['detail']['includes_contours'] and not bases['osm']['includes_contours']
+
+
+def test_config_cache_refresh_and_isolation(tmp_path, monkeypatch):
+    import api
+    from unittest.mock import patch
+    from pathlib import Path
+    p=tmp_path/'config.json'; p.write_text('{"nested":{"value":1}}')
+    monkeypatch.setenv('MAP_CONFIG',str(p))
+    api._read_config.cache_clear()
+    original=Path.read_text
+    reads=[]
+    def read(path,*args,**kwargs):
+        reads.append(path); return original(path,*args,**kwargs)
+    with patch.object(Path,'read_text',read):
+        a=api.config(); a['nested']['value']=99
+        assert api.config()['nested']['value']==1 and len(reads)==1
+        p.write_text('{"nested":{"value":2}}')
+        assert api.config()['nested']['value']==2 and len(reads)==2
+        q=tmp_path/'replacement'; q.write_text('{"nested":{"value":3}}'); q.replace(p)
+        assert api.config()['nested']['value']==3 and len(reads)==3
+        monkeypatch.delenv('MAP_CONFIG')
+        assert api.config()=={}
+    api._read_config.cache_clear()
