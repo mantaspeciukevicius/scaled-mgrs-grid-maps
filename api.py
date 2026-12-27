@@ -1,4 +1,5 @@
 """Local-first API. Run one worker on a trusted LAN; no arbitrary client paths."""
+import zone_grid
 import gzip
 import math
 import hashlib
@@ -146,7 +147,7 @@ def config():
     stat=Path(p).stat()
     signature=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
     return json.loads(_read_config(p,signature))
-def geom(s,dpi=300,*,require_single_zone=True):
+def geom(s,dpi=300,*,require_single_zone=False):
     try:return geometry(s.lat,s.lon,s.paper,s.landscape,s.scale,dpi,require_single_zone=require_single_zone)
     except ValueError as e:raise HTTPException(422,str(e)) from e
 @app.get('/health')
@@ -169,7 +170,7 @@ def dec(s:Reference):
 @app.post('/sheet')
 def sheet(s:Sheet):
     pw,ph,w,h,sr,b,W,H=geom(s)
-    return dict(paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon),center_mgrs_10m=format_centre(s.lat,s.lon))
+    return dict(grid_zones=[34,35] if zone_grid.crosses(sr-32600,b) else [sr-32600],paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon),center_mgrs_10m=format_centre(s.lat,s.lon))
 @app.get('/sources')
 def sources():
     cfg=config()
@@ -257,8 +258,9 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
             px,py=round(width*.175),round(height*.175)
             dx,dy=(x1-x0)*px/width,(y1-y0)*py/height
             try:
+                margin_bounds=(x0-dx,y0-dy,x1+dx,y1+dy)
                 margin_image,attr=image(s,(pw,ph,w*(width+2*px)/width,h*(height+2*py)/height,
-                    sr,(x0-dx,y0-dy,x1+dx,y1+dy),width+2*px,height+2*py))
+                    sr,margin_bounds,width+2*px,height+2*py))
             except RenderCancelled:
                 raise
             except Exception:
@@ -285,6 +287,11 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
                 if margin_image is not None:
                     buffer=io.BytesIO()
                     margin_image.thumbnail((1000,1000))
+                    if s.grid and zone_grid.crosses(sr-32600,margin_bounds):
+                        from PIL import ImageDraw
+                        ink='#ffed8c' if source in AERIAL_BASES else '#263f58'
+                        zone_grid.draw_raster(ImageDraw.Draw(margin_image),sr-32600,margin_bounds,*margin_image.size,ink)
+                        response.margin_grid=True
                     margin_image.save(buffer,format='JPEG',quality=72,optimize=True)
                     response.print_margin=buffer.getvalue()
                 return response
@@ -307,14 +314,14 @@ class Move(Sheet):
     north_fraction:float=Field(ge=-2,le=2)
 @app.post('/move')
 def move(s:Move):
-    _,_,_,_,sr,b,_,_=geom(s, require_single_zone=not s.navigation)
+    _,_,_,_,sr,b,_,_=geom(s)
     x=(b[0]+b[2])/2+s.east_fraction*(b[2]-b[0]); y=(b[1]+b[3])/2+s.north_fraction*(b[3]-b[1])
     lon,lat=transform(sr-32600,True).transform(x,y)
     try:
         target=Sheet(**{**s.model_dump(exclude={'east_fraction','north_fraction','navigation'}),'lat':lat,'lon':lon})
     except ValidationError as error:
         raise HTTPException(422,'The new map centre is outside the supported area.') from error
-    geom(target, require_single_zone=not s.navigation)
+    geom(target)
     return {'lat':lat,'lon':lon}
 def accepts_gzip(headers):
     for item in headers.get('accept-encoding', '').lower().split(','):
@@ -506,7 +513,7 @@ def viewport(s:View,request:Request):
     from PIL import Image,ImageDraw
     if not viewport_lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
-        pw,ph,w,h,sr,b,_,_=geom(s, require_single_zone=not s.navigation)
+        pw,ph,w,h,sr,b,_,_=geom(s)
         x,y=(b[0]+b[2])/2,(b[1]+b[3])/2
         dx,dy=(b[2]-b[0])*s.zoom/2,(b[3]-b[1])*s.zoom/2
         bounds=(x-dx,y-dy,x+dx,y+dy); W=s.width; H=round(W*h/w)
@@ -532,10 +539,13 @@ def viewport(s:View,request:Request):
         import math
         if s.grid:
             grid_color='#ffed8c' if (s.base or s.mode) in AERIAL_BASES else '#81968a'
-            for e in range(math.ceil(bounds[0]/1000)*1000,math.floor(bounds[2]/1000)*1000+1,1000):
-                px=(e-bounds[0])/(2*dx)*W;d.line((px,0,px,H),fill=grid_color)
-            for n in range(math.ceil(bounds[1]/1000)*1000,math.floor(bounds[3]/1000)*1000+1,1000):
-                py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill=grid_color)
+            if zone_grid.crosses(sr-32600,bounds):
+                zone_grid.draw_raster(d,sr-32600,bounds,W,H,grid_color)
+            else:
+                for e in range(math.ceil(bounds[0]/1000)*1000,math.floor(bounds[2]/1000)*1000+1,1000):
+                    px=(e-bounds[0])/(2*dx)*W;d.line((px,0,px,H),fill=grid_color)
+                for n in range(math.ceil(bounds[1]/1000)*1000,math.floor(bounds[3]/1000)*1000+1,1000):
+                    py=(bounds[3]-n)/(2*dy)*H;d.line((0,py,W,py),fill=grid_color)
         if attr:d.text((8,H-18),attr.encode('ascii','replace').decode(),fill='black')
         buf=io.BytesIO();im.save(buf,format='PNG');return Response(buf.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
     except (RemoteCoverageError, ElevationCoverageError) as e:raise HTTPException(422,str(e)) from e
@@ -613,6 +623,7 @@ def render_payload(kind, settings, request, update_stage):
     if kind=='exports':result['print_pdf']=response.print_pdf
     if kind=='preview':
         result['sheet']=sheet(settings)
+        result['sheet']['margin_grid']=getattr(response,'margin_grid',False)
         result['print_margin']=getattr(response,'print_margin',None)
     return result
 

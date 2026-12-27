@@ -76,6 +76,9 @@ async function preview(p=payload()) {
     preparePrintDrag(s);
     $('summary').textContent=`${s.map_mm.join(' × ')} mm | ${s.grid_mm} mm grid`;
     $('coords').textContent=s.center_mgrs_10m;
+    if (p.grid && s.grid_zones?.length === 2) {
+        $('coords').textContent += ' · Red dashed line at 24°E. Use zone 34 west of it and zone 35 east of it.';
+    }
 }
 $('settings').addEventListener('submit',e=>{e.preventDefault();task(()=>preview());});
 $('retrywithoutterrain').onclick = () => task(() => {

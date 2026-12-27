@@ -25,7 +25,7 @@ class API(unittest.TestCase):
    self.assertEqual(result.status_code,200)
    self.assertEqual(result.json()['cell_m'],10**(5-precision))
  def test_invalid(self):
-  for body in [{'scale':1},{'lat':90},{'lon':24},{'path':'/etc/passwd'}]:self.assertEqual(self.c.post('/sheet',json=body).status_code,422)
+  for body in [{'scale':1},{'lat':90},{'lon':31},{'path':'/etc/passwd'}]:self.assertEqual(self.c.post('/sheet',json=body).status_code,422)
  def test_remote_disabled(self):
   with patch.dict(os.environ,{'ALLOW_REMOTE':'0'}):self.assertEqual(self.c.post('/pdf',json={'mode':'aerial'}).status_code,403)
  def test_read_only_preview_transport(self):

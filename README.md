@@ -165,8 +165,21 @@ Ten rotating files cap retention at 100 MB total. Browser reports omit coordinat
 query strings and error text. Requests blocked upstream may never reach the log.
 
 Navigation uses cached local OpenStreetMap tiles and preloads surrounding areas.
-Physical printer calibration remains pending. The app rejects print sheets
-that cross a UTM zone boundary.
+Physical printer calibration remains pending.
+
+### Reading a print that crosses 24°E
+
+The red dashed line separates UTM zone 34 on the west from zone 35 on the
+east. Read each point against the 1 km lines on its own side. Use the
+matching MGRS square code above the map. A grid line that meets an unusual
+edge carries E for easting or N for northing. The two grids meet at an angle.
+
+The map stays in the centre zone's UTM projection, identified by EPSG in the
+footer. The north diagram and grid-to-magnetic angle refer to that zone at
+the map centre. The other grid is reprojected, so its physical spacing can
+differ slightly from the nominal 20 or 40 mm. For compass work that depends
+on a single grid-north direction, print separate sheets within each zone.
+Unchecking the MGRS grid removes the boundary and both sets of lines.
 
 See [Release verification](RELEASE_VERIFICATION.md) for LarkBox timings and
 [CHANGELOG.md](CHANGELOG.md) for the development history.

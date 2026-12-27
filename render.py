@@ -1,4 +1,5 @@
 """Exact UTM extent, tiled ArcGIS exports, vector grid PDF. No persistent imagery cache."""
+import zone_grid
 import argparse, io, math, json, urllib.request, urllib.parse
 from pathlib import Path
 from contextvars import ContextVar, copy_context
@@ -43,7 +44,7 @@ def check_render_cancelled():
         raise RenderCancelled()
 
 
-def geometry(lat,lon,paper,land,scale,dpi=300,*,require_single_zone=True):
+def geometry(lat,lon,paper,land,scale,dpi=300,*,require_single_zone=False):
     pw,ph={'A4':(210,297),'A3':(297,420)}[paper]
     if land: pw,ph=ph,pw
     w,h=pw-20,ph-30; z=zone_for_lon(lon)
@@ -51,7 +52,11 @@ def geometry(lat,lon,paper,land,scale,dpi=300,*,require_single_zone=True):
     sr=32600+z; e,n=transform(z).transform(lon,lat)
     dx,dy=w*scale/2000,h*scale/2000; b=(e-dx,n-dy,e+dx,n+dy)
     inv=transform(z, True)
-    if require_single_zone and any(zone_for_lon(inv.transform(x,y)[0])!=z for x in (b[0],b[2]) for y in (b[1],b[3])): raise ValueError('Sheet crosses UTM zone boundary; choose smaller extent')
+    for x in (b[0], b[2]):
+        for y in (b[1], b[3]):
+            corner = zone_for_lon(inv.transform(x,y)[0])
+            if require_single_zone and corner != z:
+                raise ValueError('Sheet crosses UTM zone boundary; choose smaller extent')
     return pw,ph,w,h,sr,b,round(w*dpi/25.4),round(h*dpi/25.4)
 def tiles(b,W,H,limit=1024):
     x0,y0,x1,y1=b
@@ -162,24 +167,28 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
         c.setFillColor(Color(.94,.95,.94));c.rect(10*mm,20*mm,w*mm,h*mm,fill=1,stroke=0)
         c.setFillColor(black);c.setFont('Helvetica-Bold',15);c.drawCentredString(pw*mm/2,ph*mm/2,'CALIBRATION ONLY - NO MAP DATA')
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5);c.setFont('Helvetica',6);c.setFillColor(black)
+    dual = grid and zone_grid.crosses(sr-32600,b)
     if grid:
         c.setStrokeAlpha(.76)
         if service in AERIAL_BASES:
             c.setStrokeAlpha(.95)
             c.setStrokeColor(Color(1,.93,.55))
             c.setLineWidth(.7)
-        for e in range(math.ceil(x0/1000)*1000,math.floor(x1/1000)*1000+1,1000):
-            label=f'{e//1000%100:02d}'
-            c.line(X(e),Y(y0),X(e),Y(y1))
-            c.drawCentredString(X(e),Y(y1)+3,label)
-            c.drawCentredString(X(e),Y(y0)-2.4*mm,label)
-        for n in range(math.ceil(y0/1000)*1000,math.floor(y1/1000)*1000+1,1000):
-            label=f'{n//1000%100:02d}'
-            c.line(X(x0),Y(n),X(x1),Y(n))
-            c.drawRightString(X(x0)-3,Y(n)-2,label)
-            c.drawString(X(x1)+3,Y(n)-2,label)
+        if dual:
+            zone_grid.draw_pdf(c,sr-32600,b,X,Y)
+        else:
+            for e in range(math.ceil(x0/1000)*1000,math.floor(x1/1000)*1000+1,1000):
+                label=f'{e//1000%100:02d}'
+                c.line(X(e),Y(y0),X(e),Y(y1))
+                c.drawCentredString(X(e),Y(y1)+3,label)
+                c.drawCentredString(X(e),Y(y0)-2.4*mm,label)
+            for n in range(math.ceil(y0/1000)*1000,math.floor(y1/1000)*1000+1,1000):
+                label=f'{n//1000%100:02d}'
+                c.line(X(x0),Y(n),X(x1),Y(n))
+                c.drawRightString(X(x0)-3,Y(n)-2,label)
+                c.drawString(X(x1)+3,Y(n)-2,label)
     c.setStrokeAlpha(1)
-    if grid and image:
+    if grid and image and not dual:
         draw_square_table(c,ph,sr-32600,b)
     footer_top=15.4 if grid else 17.5
     if image:draw_north_reference(c,(pw-10)*mm,(6 if grid else 7)*mm,lat,lon,sr)

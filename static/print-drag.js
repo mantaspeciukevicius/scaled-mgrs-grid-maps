@@ -11,7 +11,7 @@ function preparePrintDrag(sheet) {
     const y=printCanvas.height*10/pageHeight;
     const width=printCanvas.width*mapWidth/pageWidth;
     const height=printCanvas.height*mapHeight/pageHeight;
-    const context={x,y,width,height,bounds:sheet.bounds,bitmap:null};
+    const context={x,y,width,height,bounds:sheet.bounds,marginGrid:sheet.margin_grid,bitmap:null};
     printContext?.bitmap?.close();
     printContext=context;
     // Keep the PDF proof available while the surrounding map loads.
@@ -42,7 +42,7 @@ function showPrintDrag(dx,dy) {
     if(bitmap){
         const margin=(printMargin-1)/2;
         ink.drawImage(bitmap,x-width*margin+dx,y-height*margin+dy,width*printMargin,height*printMargin);
-        if(last.grid){
+        if(last.grid && !printContext.marginGrid){
             const [west,south,east,north]=bounds;
             const px=width/(east-west),py=height/(north-south);
             ink.strokeStyle=['aerial','aerial2','hybrid'].includes(last.base||last.mode)?'#ffed8c':'#263f58';

@@ -1,5 +1,12 @@
 # Development changelog
 
+## Dual-zone MGRS sheets
+
+Allow previews and downloads across 24°E. Draw the native 1 km grids of UTM
+zones 34 and 35 clipped to the meridian, identify west and east MGRS squares
+and state the north diagram's reference zone. Include the same split in the
+map shown during preview adjustments.
+
 ## Ten simultaneous print requests
 
 Raise the shared print queue to one running and nine waiting jobs. Keep the

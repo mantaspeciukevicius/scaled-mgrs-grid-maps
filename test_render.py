@@ -44,5 +44,5 @@ class Tests(unittest.TestCase):
    with self.subTest(service=service), self.assertRaisesRegex(RemoteCoverageError,name+' returned a blank map'):
     mosaic(g,service,lambda s,sr,b,size:Image.new('RGB',size,'white'))
  def test_boundary(self):
-  with self.assertRaises(ValueError):geometry(55,24,'A3',True,50000)
+  with self.assertRaises(ValueError):geometry(55,24,'A3',True,50000,require_single_zone=True)
 if __name__=='__main__':unittest.main(verbosity=2)
