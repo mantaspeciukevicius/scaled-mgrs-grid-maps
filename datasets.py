@@ -6,7 +6,7 @@ from functools import lru_cache
 from threading import local
 from pyproj import Transformer
 from shapely.geometry import shape, box
-from shapely import transform
+from shapely import transform, intersection, is_empty, is_valid
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 import contourpy
@@ -38,6 +38,18 @@ def _load_label_font(size, bold=False):
 def layers(path):
     return fiona.listlayers(path)
 
+def _project_batch(batch, to_map, clip):
+    """Keep feature order and exact clipping while sharing one PROJ call."""
+    check_render_cancelled()
+    geometries, styles = zip(*batch)
+    projected = transform(list(geometries), to_map.transform, interleaved=False)
+    for i in np.flatnonzero(~is_valid(projected)):
+        projected[i] = projected[i].buffer(0)
+    clipped = intersection(projected, clip)
+    for i in np.flatnonzero(~is_empty(clipped)):
+        yield clipped[i], *styles[i]
+
+
 def features(g,path,layer,kind, name_field=None, class_field=None, include_classes=None, exclude_classes=None):
     *_,sr,b,w,h=g
     with fiona.open(path,layer=layer) as src:
@@ -46,6 +58,7 @@ def features(g,path,layer,kind, name_field=None, class_field=None, include_class
         to_map=coordinate_transformer(src.crs.to_wkt(),sr)
         bounds=to_src.transform_bounds(*b,densify_pts=21)
         clip=box(*b)
+        batch=[]
         for index, f in enumerate(src.filter(bbox=bounds)):
             if index % 256 == 0:
                 check_render_cancelled()
@@ -57,13 +70,16 @@ def features(g,path,layer,kind, name_field=None, class_field=None, include_class
             name=str(p.get(name_field) or '') if name_field else ''
             if kind=='name' and not name:
                 continue
-            geom=transform(shape(f.geometry),to_map.transform,interleaved=False)
-            if not geom.is_valid: geom=geom.buffer(0)
-            geom=geom.intersection(clip)
-            if geom.is_empty: continue
             k=kind
-            if kind=='road' and class_field and p.get(class_field) in ('track','path','footway','bridleway','cycleway','steps'): k='track'
-            yield geom,k,name
+            if kind=='road' and class_field and cls in ('track','path','footway','bridleway','cycleway','steps'):
+                k='track'
+            batch.append((shape(f.geometry), (k, name)))
+            if len(batch) == 128:
+                yield from _project_batch(batch, to_map, clip)
+                batch.clear()
+        if batch:
+            yield from _project_batch(batch, to_map, clip)
+
 
 class LabelIndex:
     """Uniform spatial grid; retain the original strict overlap predicate."""

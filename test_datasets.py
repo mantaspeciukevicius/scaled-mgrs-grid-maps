@@ -62,3 +62,47 @@ class DatasetTests(unittest.TestCase):
   with ThreadPoolExecutor(max_workers=1) as pool:
    other=pool.submit(label_font,12).result()
    self.assertIsNot(f,other)
+
+
+def test_batched_projection_matches_scalar_clipping_and_repair():
+    from shapely import transform
+    from shapely.geometry import LineString, Point, Polygon, box
+    from datasets import _project_batch, coordinate_transformer
+
+    projection = coordinate_transformer(4326, 32635)
+    x, y = projection.transform(25, 55)
+    clip = box(x-500, y-500, x+500, y+500)
+    inputs = [
+        Point(25, 55),
+        Point(25.5, 55),
+        LineString([(24.98, 55), (25.03, 55)]),
+        Polygon([(25, 55), (25.002, 55.002), (25, 55.002), (25.002, 55)]),
+    ]
+    batch = [(geom, ('road', str(i))) for i, geom in enumerate(inputs)]
+    expected = []
+    for geom, style in batch:
+        projected = transform(geom, projection.transform, interleaved=False)
+        if not projected.is_valid:
+            projected = projected.buffer(0)
+        clipped = projected.intersection(clip)
+        if not clipped.is_empty:
+            expected.append((clipped.wkb, *style))
+    assert [(g.wkb, k, n) for g, k, n in _project_batch(batch, projection, clip)] == expected
+
+
+def test_features_keep_names_and_classes_across_batch_boundaries(tmp_path):
+    path = str(tmp_path / 'paths.gpkg')
+    g = (210, 297, 190, 267, 32635, (500000, 6000000, 501000, 6001000), 100, 100)
+    schema = {'geometry': 'LineString', 'properties': {'name':'str', 'category':'str'}}
+    with fiona.open(path, 'w', driver='GPKG', layer='paths', crs='EPSG:32635', schema=schema) as dst:
+        dst.writerecords({
+            'geometry': {'type': 'LineString', 'coordinates': [(499990, 6000001+i), (500500, 6000001+i)]},
+            'properties': {'name': str(i), 'category': 'track' if i%2 else 'primary'}
+        } for i in range(257))
+    rows = list(features(g, path, 'paths', 'road', name_field='name', class_field='category'))
+    assert len(rows) == 257
+    for geom, kind, name in rows:
+        i = int(name)
+        assert kind == ('track' if i%2 else 'road')
+        assert geom.bounds == (500000, 6000001+i, 500500, 6000001+i)
+    assert {name for _, _, name in rows} == {str(i) for i in range(257)}

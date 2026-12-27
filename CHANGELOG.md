@@ -1,5 +1,9 @@
 # Development changelog
 
+## Local vector rendering
+
+Project, validate and clip local features in batches of up to 128, preserving drawing order, clipping geometry and labels.
+
 ## Export storage
 
 Separate temporary PDF and PNG storage from the preview cache. Stream downloads
