@@ -75,6 +75,8 @@ def render_job(job_id,kind,settings,request,render_payload):
         if cancellation.is_set():
             del jobs[job_id]
             return
+        jobs[job_id]['started'] = True
+        jobs[job_id]['stage'] = 'Rendering map'
 
     def update_stage(message):
         with jobs_lock:
@@ -134,8 +136,9 @@ def job_router(parse_job, render_payload):
         with jobs_lock:
             expire_render_jobs(time.monotonic())
             queue = 'viewport' if kind == 'viewport' else 'print'
-            if sum(job['queue'] == queue and 'finished' not in job for job in jobs.values()) >= 2:
-                raise HTTPException(429,'Map renderer is busy. Try again shortly.')
+            limit = 2 if queue == 'viewport' else 5
+            if sum(job['queue'] == queue and 'finished' not in job for job in jobs.values()) >= limit:
+                raise HTTPException(429,'The map queue is full. Try again shortly.')
             trim_finished_jobs(reserved_slots=1)
             cleanup_token=token_urlsafe(24)
             jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,
@@ -160,6 +163,12 @@ def job_router(parse_job, render_payload):
                 raise HTTPException(404,'Map job expired or not found')
             if 'finished' not in job:
                 result={'state':'pending','stage':job['stage']}
+                if not job.get('started') and 'queue' in job:
+                    waiting = [key for key, entry in jobs.items()
+                               if entry.get('queue') == job['queue'] and 'finished' not in entry
+                               and not entry.get('started') and not entry['cancel'].is_set()]
+                    if job_id in waiting:
+                        result['queue_position'] = waiting.index(job_id) + 1
             elif job['status']!=200:
                 return JSONResponse({'detail':job['detail'],'job':job_id},status_code=job['status'],
                                     headers={'Cache-Control':'no-store'})

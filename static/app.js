@@ -140,7 +140,16 @@ window.addEventListener('pagehide',event=>{
     navigator.sendBeacon('/map-render/cleanup',body);
 });
 
-async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
+const printWaitMs = 600000;
+
+function showPrintProgress(element, result) {
+    const message = result.queue_position
+        ? `Waiting in line · #${result.queue_position}`
+        : `${result.stage || 'Rendering map'}…`;
+    if (element.textContent !== message) element.textContent = message;
+}
+
+async function renderMap(kind,settings,timeout=kind==='viewport'?45000:printWaitMs) {
     const operation=`/${kind}`;
     const source=sourceLabels[settings.base||settings.mode];
     const startRequest=()=>request(`/map-render/start/${kind}/${newAttempt()}`,settings,'application/json',operation,source);
@@ -171,6 +180,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
         }
         if(result.state==='ready'){
             if(kind==='preview'){
+                $('status').textContent = 'Loading preview…';
                 try {
                     const response=await request(`/print-view/${job}/${newAttempt()}`,undefined,
                         'text/html',operation,source,undefined,job);
@@ -205,6 +215,7 @@ async function renderMap(kind,settings,timeout=kind==='viewport'?45000:240000) {
         if(result.state!=='pending'){
             throw diagnostic(operation,'invalid-result',null,'The preview sent an invalid render status.',source,job);
         }
+        if (kind === 'preview') showPrintProgress($('status'), result);
         await new Promise(resolve=>setTimeout(resolve,750));
     }
     cancelRender(job);
@@ -463,7 +474,9 @@ function syncPreviewAction() {
     button.textContent=last?'1. Update preview':'1. Generate preview';
     prompt.hidden=busy||current;
     prompt.textContent=valid?'Select button 1 to see your map.':'Choose a map source and print style in step 2.';
-    $('preparefiles').hidden=!current||!$('download').hidden||!$('exportprogress').hidden;
+    const prepare = $('preparefiles');
+    prepare.hidden=!current||!$('download').hidden||!$('exportprogress').hidden;
+    prepare.classList.toggle('preview-next', !prepare.hidden && !busy);
 }
 
 let expiryTimer;
@@ -542,7 +555,7 @@ $('preparefiles').onclick = async () => {
         });
         const job = rememberRender(await response.json(), false);
         exportJob = job;
-        const deadline = Date.now() + 240000;
+        const deadline = Date.now() + printWaitMs;
         let poll = 0;
         let blocked = 0;
         while (Date.now() < deadline) {
@@ -575,7 +588,7 @@ $('preparefiles').onclick = async () => {
                 }, seconds * 1000);
                 return;
             }
-            if (result?.stage) $('exportstage').textContent = result.stage + '…';
+            if (result?.state === 'pending') showPrintProgress($('exportstage'), result);
             await new Promise(resolve => setTimeout(resolve, 750));
         }
         throw Error('Print file preparation timed out. Try again.');
