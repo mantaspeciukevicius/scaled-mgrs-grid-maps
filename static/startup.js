@@ -58,7 +58,7 @@ async function checkSources() {
             passed++;
         }catch(error){
             if(signal.aborted){row.textContent=`${label}: Stopped`;break;}
-            row.textContent=`${label}: ${error.message}`;
+            showError(row,error); if(!error.technical)row.prepend(label+" · ");
             failed++;
         }
     }
@@ -102,4 +102,4 @@ Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
             await workspace();
         }
     });
-}).catch(error=>{ $('status').textContent=error.message; });
+}).catch(error=>{ showError($('status'),error); });

@@ -24,11 +24,24 @@ function reportClientError(category, response, job) {
 window.addEventListener('error', () => reportClientError('script'));
 window.addEventListener('unhandledrejection', () => reportClientError('script'));
 
+function showError(element,error) {
+    element.textContent=error.message;
+    if(!error.technical)return;
+    const details=document.createElement('details');
+    details.className='diagnostic';
+    const summary=document.createElement('summary');
+    summary.textContent='Technical details';
+    details.append(summary,document.createTextNode(error.technical));
+    element.append(details);
+}
+
 function diagnostic(path,type,response,detail,source,job) {
     const id=response?.headers.get('X-Request-ID');
     console.error('MGRS Maps LT generator', {path,type,source,status:response?.status,requestId:id,job});
     const status=response? ` (HTTP ${response.status}${id?`, request ${id}`:''})`:'';
     const error=new Error(`${routeLabels[path]||path}${source?` for ${source}`:''}${status}${job?` [map job ${job}]`:''}: ${detail}`);
+    error.technical=error.message.slice(0,-detail.length-2);
+    error.message=source?source+' · '+detail:detail;
     reportClientError(type, response, job);
     error.reported=true;
     error.transient = type==='network' || type==='timeout' ||
@@ -161,7 +174,7 @@ function waitForPrintPoll(result, signal, deadline) {
 
 function showPrintProgress(element, result) {
     const message = result.queue_position
-        ? `Waiting in line · #${result.queue_position}`
+        ? `Waiting in line · #${result.queue_position}` + (result.wait_seconds ? ` · about ${Math.ceil(result.wait_seconds/5)*5} s until start` : "")
         : `${result.stage || 'Rendering map'}…`;
     if (element.textContent !== message) element.textContent = message;
 }

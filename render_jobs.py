@@ -1,4 +1,6 @@
 """Render queues, result retention and browser download routes."""
+from collections import defaultdict, deque
+from statistics import median
 import base64
 import io
 import re
@@ -139,6 +141,26 @@ class RenderCleanup(BaseModel):
     tokens:dict[str,str]=Field(max_length=64)
 
 
+# Only successful print jobs contribute, without user or location data.
+durations = defaultdict(lambda: deque(maxlen=20))
+
+
+def estimated_wait(job_id, now):
+    """Called under jobs_lock. Estimate time until this job starts."""
+    seconds = 0
+    for key, entry in jobs.items():
+        if key == job_id:
+            break
+        if entry.get('queue') != 'print' or 'finished' in entry or entry['cancel'].is_set():
+            continue
+        category = entry['category']
+        samples = durations.get(category)
+        typical = median(samples) if samples else (8 if category[0] == 'preview' else 20)
+        elapsed = max(0, now - entry.get('started_at', now))
+        seconds += max(1, typical - elapsed)
+    return max(1, round(seconds))
+
+
 def render_job(job_id,kind,settings,request,render_payload):
     source=settings.base or settings.mode
     started=time.perf_counter()
@@ -148,6 +170,7 @@ def render_job(job_id,kind,settings,request,render_payload):
             del jobs[job_id]
             return
         jobs[job_id]['started'] = True
+        jobs[job_id]['started_at'] = started
         jobs[job_id]['stage'] = 'Rendering map'
 
     def update_stage(message):
@@ -175,6 +198,8 @@ def render_job(job_id,kind,settings,request,render_payload):
         else:
             if result_bytes(result) > MAX_RESULT_BYTES:
                 result = {'detail':'Generated map exceeds the result memory limit','status':507}
+            if kind != 'viewport' and result['status']==200:
+                durations[jobs[job_id]['category']].append(time.perf_counter()-started)
             jobs[job_id].update(result,finished=time.monotonic())
             trim_finished_jobs()
     if not cancellation.is_set() and result['status'] >= 400:
@@ -232,7 +257,7 @@ def job_router(parse_job, render_payload):
             cleanup_token=token_urlsafe(24)
             jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,
                           'stage':'Waiting for renderer','cleanup_token':cleanup_token.encode(),
-                          'queue':queue,'cancel':threading.Event()}
+                          'queue':queue,'category':(kind,parsed.base or parsed.mode,parsed.paper),'cancel':threading.Event()}
             if key is not None:
                 jobs[job_id].update(request_key=key, submission=(kind, settings))
             worker = viewport_executor if kind == 'viewport' else executor
@@ -260,6 +285,8 @@ def job_router(parse_job, render_payload):
                                and not entry.get('started') and not entry['cancel'].is_set()]
                     if job_id in waiting:
                         result['queue_position'] = waiting.index(job_id) + 1
+                        if job['queue']=='print':
+                            result['wait_seconds']=estimated_wait(job_id,time.perf_counter())
             elif job['status']!=200:
                 return JSONResponse({'detail':job['detail'],'job':job_id},status_code=job['status'],
                                     headers={'Cache-Control':'no-store'})

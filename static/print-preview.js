@@ -31,7 +31,8 @@ async function task(fn) {
         await fn();
         $('status').textContent=controller.signal.aborted?'Stopped.':'';
     }catch(error){
-        $('status').textContent=controller.signal.aborted?'Stopped.':error.message;
+        if(controller.signal.aborted) $('status').textContent='Stopped.';
+        else showError($('status'),error);
         if (!controller.signal.aborted && !error.reported) reportClientError('ui');
         if (!controller.signal.aborted && error.providerFailure) offerLocalMap();
         if (!controller.signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;

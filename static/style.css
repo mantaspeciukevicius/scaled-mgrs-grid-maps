@@ -183,3 +183,7 @@ button.location-help-close:hover { background: #F5B6AD; }
     pointer-events: none;
 }
 #exportstatus:empty { display: none; }
+
+#distance, #coverage:not(:empty), #gpsstatus:not(:empty) { margin: .6rem 0; }
+#coverage, #gpsstatus { color: #c4ad7e; }
+details.diagnostic { font-size: .88rem; overflow-wrap: anywhere; color: #b6a69a; }

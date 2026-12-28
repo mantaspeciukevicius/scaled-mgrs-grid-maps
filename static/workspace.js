@@ -55,7 +55,8 @@ async function workspace(p=payload()) {
             $('navigationcredit').textContent = '';
         }
     }catch(error){
-        $('viewstatus').textContent=operationController?.signal.aborted?previous:error.message;
+        if(operationController?.signal.aborted) $('viewstatus').textContent=previous;
+        else showError($('viewstatus'),error);
         throw error;
     }finally{
         $('viewstatus').classList.remove('loading-dots');

@@ -171,6 +171,18 @@ def dec(s:Reference):
 def sheet(s:Sheet):
     pw,ph,w,h,sr,b,W,H=geom(s)
     return dict(grid_zones=[34,35] if zone_grid.crosses(sr-32600,b) else [sr-32600],paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon),center_mgrs_10m=format_centre(s.lat,s.lon))
+@app.get('/coverage', include_in_schema=False)
+def print_coverage(settings: str = Query(max_length=4096)):
+    from print_coverage import warnings_for
+    s = parse_settings(Sheet, settings)
+    terrain = bool(s.overlays.get('hillshade') or (
+        (s.base or s.mode) not in BASES_WITH_CONTOURS and
+        s.overlays.get('contours', s.contours)))
+    g = geom(s)
+    return JSONResponse({'warnings': warnings_for(g,config(),terrain)},
+                        headers={'Cache-Control':'no-store'})
+
+
 @app.get('/sources')
 def sources():
     cfg=config()

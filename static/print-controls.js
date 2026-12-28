@@ -4,6 +4,7 @@ function previewIsCurrent() {
 }
 
 function syncPreviewAction() {
+    if(!busy)updateCoverage();
     const form=$('settings');
     const button=$('updatepreview');
     const prompt=$('previewprompt');
@@ -131,7 +132,8 @@ $('preparefiles').onclick = async () => {
         throw Error('Print file preparation timed out. Try again.');
     } catch (error) {
         cancelRender(exportJob);
-        $('exportstatus').textContent = signal.aborted ? 'File preparation stopped.' : error.message;
+        if(signal.aborted) $('exportstatus').textContent ='File preparation stopped.';
+        else showError($('exportstatus'),error);
         if (!signal.aborted && !error.reported) reportClientError('ui');
         if (!signal.aborted && error.providerFailure) offerLocalMap();
         if (!signal.aborted && error.terrainCoverage) $('retrywithoutterrain').hidden=false;

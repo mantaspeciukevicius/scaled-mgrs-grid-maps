@@ -120,3 +120,66 @@ $('pluscode').onkeydown=event=>{
         task(locatePlusCode);
     }
 };
+
+$('locate').onclick=()=>task(async()=>{
+    const hint=$('gpsstatus');
+    if(!navigator.geolocation) {
+        hint.textContent='Location unavailable. Search or drag the map.';
+        return;
+    }
+    const signal=operationController.signal;
+    hint.textContent='Finding your location…';
+    let position;
+    try {
+        position=await new Promise((resolve,reject)=>{
+            signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+            navigator.geolocation.getCurrentPosition(resolve,reject,
+                {enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+        });
+    } catch(error) {
+        hint.textContent=signal.aborted?'':error.code===1?
+            'Location permission denied. Search or drag the map.':
+            'Location unavailable. Try again or search.';
+        return;
+    }
+    hint.textContent='';
+    const {latitude:lat,longitude:lon,accuracy}=position.coords;
+    if(lat<53||lat>57||lon<18||lon>30) {
+        hint.textContent='Outside the map area. Search for a location in Lithuania.';
+        return;
+    }
+    await selectLocation({lat,lon,name:'My location (±'+Math.ceil(accuracy)+' m)'});
+    $('pluscode').value='';
+});
+$('pluscode').addEventListener('input',()=>{$('gpsstatus').textContent='';});
+
+let coverageKey,coverageTimer,coverageRequest;
+function updateCoverage() {
+    const p=payload();
+    const [short,long]=p.paper==='A3'?[297,420]:[210,297];
+    const km=mm=>Number((mm*p.scale/1e6).toFixed(3));
+    $('distance').textContent='Print area · '+km((p.landscape?long:short)-20)+' × '+km((p.landscape?short:long)-30)+' km';
+    const key=JSON.stringify(p);
+    if(key===coverageKey)return;
+    coverageKey=key;
+    clearTimeout(coverageTimer);
+    coverageRequest?.abort();
+    const label=$('coverage');
+    label.textContent='';
+    coverageTimer=setTimeout(async()=>{
+        const controller=coverageRequest=new AbortController();
+        try {
+            const response=await fetch(requestUrl('/coverage',p),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
+            if(!response.ok)throw Error();
+            const {warnings}=await response.json();
+            if(p.base==='aerial2')warnings.push('ORT2LT covers selected areas. Check the preview before printing.');
+            if(!controller.signal.aborted)label.textContent=warnings.join(' ');
+        } catch {
+            if(!controller.signal.aborted){
+                label.textContent='Coverage check unavailable. Try generating a preview.';
+                coverageKey=null;
+            }
+        }
+    },250);
+}
+$('settings').addEventListener('change',updateCoverage);

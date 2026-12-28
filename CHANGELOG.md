@@ -216,3 +216,10 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Replace expanded coordinate controls with a live two-way MGRS converter below the print workflow.
 
 - Highlight the preview action when settings are valid and show export preparation after the preview is generated.
+
+## 2026-12-28
+
+- Show printed ground dimensions and advisory border, coastal and elevation coverage.
+- Add browser geolocation, reuse decoded navigation tiles and show estimated print queue wait.
+- Collapse request diagnostics under Technical details.
+- Check all eight print layouts across 100 km grid squares plus four border and two coastal sheets with `verify_edges.py`.
