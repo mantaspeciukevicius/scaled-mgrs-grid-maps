@@ -189,10 +189,23 @@ def dec(s:Reference):
 def sheet(s:Sheet):
     pw,ph,w,h,sr,b,W,H=geom(s)
     return dict(grid_zones=[34,35] if zone_grid.crosses(sr-32600,b) else [sr-32600],paper_mm=[pw,ph],map_mm=[w,h],epsg=sr,bounds=b,pixels=[W,H],grid_mm=1000000/s.scale,center_mgrs=encode(s.lat,s.lon),center_mgrs_10m=format_centre(s.lat,s.lon))
+def normalize_overlays(s):
+    """Drop redundant overlays without mutating the caller's settings."""
+    allowed = OVERLAY_COMPATIBILITY.get(s.base)
+    if allowed is None:
+        if (s.base or s.mode) not in BASES_WITH_CONTOURS:
+            return s
+        allowed = frozenset(OVERLAY_ORDER) - {'contours'}
+    return s.model_copy(update={
+        'contours': s.contours and 'contours' in allowed,
+        'overlays': {key: value for key, value in s.overlays.items() if key in allowed},
+    })
+
+
 @app.get('/coverage', include_in_schema=False)
 def print_coverage(settings: str = Query(max_length=4096)):
     from print_coverage import warnings_for
-    s = parse_settings(Sheet, settings)
+    s = normalize_overlays(parse_settings(Sheet, settings))
     terrain = bool(s.overlays.get('hillshade') or (
         (s.base or s.mode) not in BASES_WITH_CONTOURS and
         s.overlays.get('contours', s.contours)))
@@ -222,6 +235,7 @@ def sources():
         if year:base['year']=year
     return {'bases':bases,'overlays':overlays}
 def custom_image(s,g):
+    s = normalize_overlays(s)
     from PIL import Image
     from datasets import draw_vectors,contours
     from local_layers import hillshade,elevation
@@ -259,11 +273,7 @@ def custom_image(s,g):
         attr.append(local_credits.get('dem' if k in ('contours','hillshade') else k,cfg['attribution']))
     return im.convert('RGB'),'; '.join(dict.fromkeys(attr)) or 'Blank background'
 def image(s,g):
-    if (s.base or s.mode) in BASES_WITH_CONTOURS:
-        s = s.model_copy(update={
-            'contours': False,
-            'overlays': {key: value for key, value in s.overlays.items() if key != 'contours'},
-        })
+    s = normalize_overlays(s)
     if s.base is not None:return custom_image(s,g)
     if s.mode=='calibration':return None,None
     cfg=config(); remote=s.mode in ('aerial','topo','detail','hybrid')

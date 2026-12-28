@@ -43,7 +43,7 @@ def test_topographic_base_ignores_extra_contours(monkeypatch):
     for base in ('topo', 'osm'):
         api.image(api.Sheet(base=base, contours=True, overlays={'contours': .8, 'hillshade': .4}), None)
     topo, osm = received
-    assert not topo.contours and topo.overlays == {'hillshade': .4}
+    assert not topo.contours and topo.overlays == {}
     assert osm.contours and osm.overlays == {'contours': .8, 'hillshade': .4}
     bases = {base['id']: base for base in api.sources()['bases']}
     assert bases['topo']['includes_contours']
@@ -86,3 +86,26 @@ def test_overlay_compatibility_catalog():
     }
     for base in catalog['bases']:
         assert base['compatible_overlays'] == [k for k in OVERLAY_ORDER if k in rules[base['id']]]
+
+
+def test_backend_drops_redundant_layers_before_rendering():
+    import api
+    g=(0,0,0,0,32635,(0,0,1,1),2,2)
+    cfg={'vector_groups':{'grpk':[{}]},'attribution':'GRPK'}
+    raster=Image.new('RGBA',(2,2),(80,120,40,255))
+    original=Sheet(base='grpk_local',overlays={'grpk':1,'names':1,'roads':1})
+    with patch('api.config',return_value=cfg),patch('datasets.draw_vectors',return_value=raster) as draw:
+        result,credit=api.custom_image(original,g)
+        draw.assert_called_once()
+        assert result.getpixel((0,0))==(80,120,40)
+    assert len(original.overlays)==3
+
+
+def test_backend_normalizes_all_active_sources():
+    import api
+    for base,allowed in api.OVERLAY_COMPATIBILITY.items():
+        s=Sheet(base=base,contours=True,overlays=dict.fromkeys(api.OVERLAY_ORDER,.7))
+        clean=api.normalize_overlays(s)
+        assert set(clean.overlays)==allowed
+        assert clean.contours==('contours' in allowed)
+        assert api.normalize_overlays(clean)==clean
