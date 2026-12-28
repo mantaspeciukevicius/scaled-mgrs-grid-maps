@@ -197,3 +197,5 @@ details.diagnostic { font-size: .88rem; overflow-wrap: anywhere; color: #b6a69a;
 #expanded-image { display: block; max-width: none; }
 #share-settings { margin-top: .75rem; }
 #share-url { width: 100%; box-sizing: border-box; margin: .4rem 0; }
+
+.overlay-hint { display: block; font-size: .78em; opacity: .8; font-weight: normal; }

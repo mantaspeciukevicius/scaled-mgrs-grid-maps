@@ -27,6 +27,7 @@ $('base').onchange=()=>{
     last=null;
     clearPrintImage();
     $('summary').textContent='Choose a print style for this source.';
+    syncOverlayCompatibility();
     updateStyles();
     syncContourInterval();
     syncPreviewAction();
@@ -95,6 +96,7 @@ function updateStyles(){
 
 Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
     restoreSharedSettings();
+    syncOverlayCompatibility();
     updateStyles();
     syncContourInterval();
     syncPreviewAction();
