@@ -98,7 +98,6 @@ function zoomView(factor, debounce=false) {
     else task(finishZoom);
 }
 
-$('viewrefresh').onclick=()=>task(()=>workspace());
 $('zoomin').onclick=()=>zoomView(1/1.25);
 $('zoomout').onclick=()=>zoomView(1.25);
 view.addEventListener('wheel',event=>{
