@@ -182,3 +182,27 @@ function updateCoverage() {
     },250);
 }
 $('settings').addEventListener('change',updateCoverage);
+
+// Metadata is independent of the map operation and never delays rendering.
+let imageryDateTimer, imageryDateRequest;
+function updateImageryDate(p=payload()) {
+    clearTimeout(imageryDateTimer);
+    imageryDateRequest?.abort();
+    const status=$('imagery-date');
+    status.hidden=(p.base||p.mode)!=='aerial' && p.mode!=='hybrid';
+    if(status.hidden)return;
+    status.textContent='Imagery acquisition date: checking…';
+    const controller=new AbortController();
+    imageryDateRequest=controller;
+    imageryDateTimer=setTimeout(async()=>{
+        try {
+            const response=await fetch('/imagery-date?'+new URLSearchParams({lat:p.lat,lon:p.lon}),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(7000)])});
+            if(!response.ok)throw Error('Metadata unavailable');
+            const data=await response.json();
+            if(controller.signal.aborted)return;
+            status.textContent=data.date?`Provider-reported ${data.imagery_type} date at print centre: ${data.date}`:'Imagery acquisition date at print centre: unavailable';
+        } catch(error) {
+            if(!controller.signal.aborted)status.textContent='Imagery acquisition date at print centre: unavailable';
+        }
+    },300);
+}

@@ -28,6 +28,7 @@ function navigationSettings(p) {
 const navigationTiles = createNavigationTiles(view, viewImage, $('navigationcredit'));
 
 async function workspace(p=payload()) {
+    updateImageryDate(p);
     p=navigationSettings(p);
     const zoom=viewZoom;
     const previous=$('viewstatus').textContent;

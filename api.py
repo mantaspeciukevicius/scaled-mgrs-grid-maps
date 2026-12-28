@@ -214,6 +214,14 @@ def print_coverage(settings: str = Query(max_length=4096)):
                         headers={'Cache-Control':'no-store'})
 
 
+@app.get('/imagery-date')
+def acquisition_date(lat: float = Query(ge=53.8, le=56.6), lon: float = Query(ge=20.8, le=27.0)):
+    from imagery_date import imagery_date
+    if os.getenv('ALLOW_REMOTE') != '1' or 'aerial' not in config().get('approved_remote', []):
+        raise HTTPException(403, 'Remote imagery disabled')
+    return imagery_date(lat, lon)
+
+
 @app.get('/sources')
 def sources():
     cfg=config()

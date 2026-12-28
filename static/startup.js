@@ -23,6 +23,7 @@ $('style').onchange=()=>{
 };
 
 $('base').onchange=()=>{
+    updateImageryDate();
     $('style').value='';
     last=null;
     clearPrintImage();
