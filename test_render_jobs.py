@@ -159,7 +159,7 @@ def test_thumbnail_shared_across_routes_and_reclaimed_first(monkeypatch):
     from io import BytesIO
 
     buf = BytesIO()
-    Image.new('RGB', (1100, 800), 'green').save(buf, 'PNG')
+    Image.new('RGB', (1650, 1200), 'green').save(buf, 'PNG')
     body = buf.getvalue()
     job = dict(body=body, sheet={'scale': 50000}, finished=monotonic(), ttl=180)
     monkeypatch.setattr(render_jobs, 'jobs', {'abc': job})
@@ -171,7 +171,7 @@ def test_thumbnail_shared_across_routes_and_reclaimed_first(monkeypatch):
         encode.assert_called_once_with(body)
         jpeg = responses[1].content
         assert jpeg == responses[3].content == job['thumbnail']
-        assert Image.open(BytesIO(jpeg)).size == (760, 553)
+        assert Image.open(BytesIO(jpeg)).size == (1200, 873)
         assert base64.b64encode(jpeg) in responses[0].content
         assert render_jobs.result_bytes(job) == len(body) + len(jpeg)
         monkeypatch.setattr(render_jobs, 'MAX_RESULT_BYTES', len(body))

@@ -112,12 +112,12 @@ def make_thumbnail(body):
     from PIL import Image
 
     with Image.open(io.BytesIO(body)) as raster:
-        raster.thumbnail((760,760),Image.Resampling.LANCZOS)
+        raster.thumbnail((1200,1200),Image.Resampling.LANCZOS)
         rgb=raster.convert('RGB')
-        for quality in (65,50,35):
+        for quality in (80,70,60):
             output=io.BytesIO()
             rgb.save(output,format='JPEG',quality=quality,optimize=True)
-            if output.tell()<=80*1024:
+            if output.tell()<=200*1024:
                 break
     return output.getvalue()
 
