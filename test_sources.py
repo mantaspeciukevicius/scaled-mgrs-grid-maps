@@ -71,3 +71,18 @@ def test_config_cache_refresh_and_isolation(tmp_path, monkeypatch):
         monkeypatch.delenv('MAP_CONFIG')
         assert api.config()=={}
     api._read_config.cache_clear()
+
+
+def test_overlay_compatibility_catalog():
+    from fastapi.testclient import TestClient
+    from api import app, OVERLAY_ORDER
+    catalog = TestClient(app).get('/sources').json()
+    rules = {b['id']: set(b['compatible_overlays']) for b in catalog['bases']}
+    terrain = {'contours', 'hillshade', 'compartments'}
+    assert rules == {
+        'topo': set(), 'detail': terrain, 'grpk_local': terrain,
+        'osm': terrain | {'forest_lines', 'forest_boundaries', 'wetlands'},
+        'aerial': set(OVERLAY_ORDER), 'blank': set(OVERLAY_ORDER),
+    }
+    for base in catalog['bases']:
+        assert base['compatible_overlays'] == [k for k in OVERLAY_ORDER if k in rules[base['id']]]

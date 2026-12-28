@@ -117,6 +117,24 @@ BASES_WITH_CONTOURS = frozenset({'topo'})
 LOCAL_BASES={'osm':'osm','grpk_local':'grpk'}
 OVERLAY_ORDER=('grpk','osm','forest','wetlands','compartments','water','hillshade',
                'contours','buildings','roads','tracks','forest_boundaries','forest_lines','names')
+# Compatibility policy, independent of provider availability. Exposed to the UI
+# now; selection and rendering enforcement are introduced in stages 3 and 4.
+OVERLAY_COMPATIBILITY = {
+    'topo': frozenset(),
+    'detail': frozenset({'contours', 'hillshade', 'compartments'}),
+    'grpk_local': frozenset({'contours', 'hillshade', 'compartments'}),
+    'osm': frozenset({'contours', 'hillshade', 'compartments', 'forest_lines',
+                      'forest_boundaries', 'wetlands'}),
+    'aerial': frozenset(OVERLAY_ORDER),
+    'blank': frozenset(OVERLAY_ORDER),
+}
+
+
+def compatible_overlays(base):
+    allowed = OVERLAY_COMPATIBILITY[base]
+    return [key for key in OVERLAY_ORDER if key in allowed]
+
+
 class Sheet(BaseModel):
     model_config=ConfigDict(extra='forbid')
     lat:float=Field(54.6872,ge=53,le=57)
@@ -199,6 +217,7 @@ def sources():
     ]
     for base in bases:
         base['includes_contours'] = base['id'] in BASES_WITH_CONTOURS
+        base['compatible_overlays'] = compatible_overlays(base['id'])
         year=map_source_year(base['id'],cfg.get('source_years'))
         if year:base['year']=year
     return {'bases':bases,'overlays':overlays}
