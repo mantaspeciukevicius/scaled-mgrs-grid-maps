@@ -372,6 +372,16 @@ class FrontendFiles(StaticFiles):
 
 
 @lru_cache(maxsize=1)
+def frontend_revision():
+    digest = hashlib.sha256()
+    for path in sorted((Path(__file__).parent / 'static').iterdir()):
+        if path.suffix in ('.js', '.css'):
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+@lru_cache(maxsize=1)
 def compressed_home(html):
     return gzip.compress(html.encode('utf-8'), compresslevel=5, mtime=0)
 
@@ -380,6 +390,7 @@ app.mount('/static',FrontendFiles(directory=Path(__file__).parent/'static'),name
 @app.get('/',include_in_schema=False)
 def home(request: Request):
     html=(Path(__file__).parent/'static/index.html').read_text(encoding='utf-8')
+    html=html.replace('v=share-v47', 'v='+frontend_revision())
     configured_path=os.getenv('MAP_STARTUP_IMAGE')
     if configured_path and 'osm' in config().get('vector_groups',{}):
         path=Path(configured_path)

@@ -45,3 +45,12 @@ def test_static_variants_and_revalidation(tmp_path):
     assert client.get('/app.js', headers={'Accept-Encoding':'gzip',
                       'If-None-Match':packed.headers['etag']}).status_code == 304
     assert client.get('/app.js', headers={'Range':'bytes=0-4'}).content == b'const'
+
+
+def test_frontend_asset_revision():
+    from api import frontend_revision
+    from fastapi.testclient import TestClient
+    from api import app
+    html = TestClient(app).get('/').text
+    assert '/static/workspace.js?v=' + frontend_revision() in html
+    assert 'v=share-v47' not in html
