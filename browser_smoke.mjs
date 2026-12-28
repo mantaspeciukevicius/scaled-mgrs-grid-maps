@@ -321,9 +321,13 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         el('searchplus').click();
         await ready();
         const match=el('placematches').querySelector('button');
-        assert(match?.textContent.startsWith('Labanoras'),'No matching town in the browser');
-        match.click();
-        await ready();
+        if (!el('placematches').hidden) {
+            assert(match?.textContent.startsWith('Labanoras'),'No matching town in the browser');
+            match.click();
+            await ready();
+        } else {
+            assert(el('pluscode').value==='Labanoras','Single town was not selected');
+        }
         assert(Math.abs(Number(el('lat').value)-55.27)<.03,'Town choice did not move the map');
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
     }
