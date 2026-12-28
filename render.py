@@ -109,6 +109,8 @@ def fetch(service,sr,b,size):
 
 def _fetch_verified(service,sr,b,size):
     q=dict(bbox=','.join(map(str,b)),bboxSR=sr,imageSR=sr,size=','.join(map(str,size)),format='png32',transparent='false',f='json')
+    if service == 'aerial':
+        q['layers'] = 'show:6'  # Imagery only; acquisition-date layers are metadata.
     j=json.loads(_provider_get(BASE+SERVICES[service]+'/MapServer/export?'+urllib.parse.urlencode(q)))
     if 'error' in j:raise RuntimeError(j['error'])
     ext=j['extent']; actual=[ext[k] for k in ('xmin','ymin','xmax','ymax')]
