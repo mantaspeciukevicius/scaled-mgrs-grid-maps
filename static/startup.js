@@ -97,6 +97,7 @@ function updateStyles(){
 
 Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
     restoreSharedSettings();
+    updateImageryDate();
     syncOverlayCompatibility();
     updateStyles();
     syncContourInterval();

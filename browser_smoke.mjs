@@ -251,7 +251,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         window.fetch=(path,...args)=>(String(path).startsWith('/navigation/layout') || String(path).startsWith('/map-render/start/viewport/'))
             ?Promise.resolve(new Response('Blocked',{status:403,statusText:'Blocked'}))
             :originalFetch(path,...args);
-        el('viewrefresh').click();
+        el('zoomin').click();
         for(let i=0;i<60&&!el('status').textContent.includes('HTTP 403');i++)
             await new Promise(resolve=>setTimeout(resolve,50));
         assert(el('status').textContent.includes('Navigation map for OpenStreetMap (HTTP 403)'), 'Blocked response lacks source, action and status');
