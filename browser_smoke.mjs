@@ -331,7 +331,84 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         assert(Math.abs(Number(el('lat').value)-55.27)<.03,'Town choice did not move the map');
         return 'PASS mobile preview with POST, binary responses and blob images blocked; startup map, mobile drag, cancel stalled source checks, Plus Code, print preview, HTTP 403 and PDF';
     }
+    if (${process.argv.includes('--imagery')}) {
+        const originalFetch=window.fetch;
+        const calls=[];
+        window.fetch=(input,options={})=>{
+            const url=new URL(input,location.href);
+            if(url.pathname!=='/imagery-date')return originalFetch(input,options);
+            return new Promise(resolve=>calls.push({url,signal:options.signal,resolve}));
+        };
+        const wait=async(test)=>{for(let i=0;i<200;i++){if(test())return;await new Promise(r=>setTimeout(r,150));}throw Error('Imagery condition timed out');};
+        const choose=id=>{el('base').value=id;el('base').dispatchEvent(new Event('change',{bubbles:true}));};
+        const assertCentre=call=>{
+            for(const id of ['lat','lon'])assert(+call.url.searchParams.get(id)===+el(id).value,'Stale acquisition location '+id);
+        };
+        choose('aerial');
+        await wait(()=>calls.length===1);
+        assertCentre(calls[0]);
+        el('lat').value='54.69';
+        el('lat').dispatchEvent(new Event('change',{bubbles:true}));
+        await wait(()=>calls.length===2);
+        assert(calls[0].signal.aborted,'Obsolete metadata was not cancelled');
+        assertCentre(calls[1]);
+        calls[0].resolve(Response.json({date:'2000-01-01',imagery_type:'ORT10LT'}));
+        calls[1].resolve(Response.json({date:null}));
+        await wait(()=>el('imagery-date').textContent.includes('unavailable'));
+        el('pluscode').value='55.265, 25.775';
+        el('searchplus').click();
+        await ready();
+        await wait(()=>calls.length===3);
+        assertCentre(calls[2]);
+        el('zoomin').click();
+        await ready();
+        await new Promise(r=>setTimeout(r,400));
+        assert(calls.length===3,'Zoom repeated centre lookup');
+        const target=el('viewport');
+        target.setPointerCapture=()=>{};
+        for(const [name,x] of [['pointerdown',200],['pointermove',226],['pointerup',226]])
+            target.dispatchEvent(new PointerEvent(name,{clientX:x,clientY:100}));
+        await ready();
+        await wait(()=>calls.length===4);
+        assertCentre(calls[3]);
+        calls[3].resolve(Response.json({date:'2025-06-15',imagery_type:'ORT10LT'}));
+        await wait(()=>el('imagery-date').textContent.includes('Provider-reported ORT10LT'));
+        el('style').value='aerial';
+        el('settings').requestSubmit();
+        await ready();
+        const canvas=el('preview');
+        assert(!canvas.hidden,'Aerial preview did not render');
+        canvas.setPointerCapture=()=>{};
+        for(const [name,x] of [['pointerdown',200],['pointermove',226],['pointerup',226]])
+            canvas.dispatchEvent(new PointerEvent(name,{clientX:x,clientY:100}));
+        await ready();
+        await wait(()=>calls.length===5);
+        assertCentre(calls[4]);
+        updateShareUrl();
+        const share=el('share-url').value;
+        window.prompt=()=> 'Imagery test';
+        el('savepreset').click();
+        choose('osm');
+        await task(()=>workspace());
+        await new Promise(r=>setTimeout(r,400));
+        assert(el('imagery-date').hidden&&calls.length===5,'Non-aerial source requested metadata');
+        el('preset').dispatchEvent(new Event('change'));
+        await ready();
+        await wait(()=>calls.length===6);
+        assertCentre(calls[5]);
+        choose('osm');
+        history.replaceState(null,'',share);
+        restoreSharedSettings();
+        await task(()=>workspace());
+        await wait(()=>calls.length===7);
+        assertCentre(calls[6]);
+        history.replaceState(null,'',location.pathname);
+        assert(calls[5].signal.aborted,'Switching source did not cancel acquisition request');
+        window.fetch=originalFetch;
+        return 'PASS imagery on source selection, manual coordinates, coordinate search, both drags, presets and share restoration; deduplicated zoom, cancellation, unavailable data and nonblocking navigation';
+    }
     el('base').value='osm';
+    el('base').dispatchEvent(new Event('change',{bubbles:true}));
     el('style').value='street';
     el('settings').requestSubmit();
     await ready();
@@ -359,17 +436,24 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     if (${process.argv.includes('--grpk')}) {
         const source = [...el('base').options].find(option=>option.value==='grpk_local');
         assert(source && !source.disabled,'Local GRPK source is unavailable');
-        for(const layer of ['wetlands','forest_boundaries','forest_lines']){
-            const control=document.querySelector('#overlays input[value='+layer+']');
-            assert(control && !control.disabled,layer+' is unavailable');
+        for(const base of baseCatalog.filter(b=>b.available)){
+            el('base').value=base.id;
+            syncOverlayCompatibility();
+            for(const control of document.querySelectorAll('#overlays input[type=checkbox]')){
+                const expected=base.compatible_overlays.includes(control.value)&&control.dataset.available==='true';
+                assert(control.disabled===!expected,base.id+' compatibility mismatch: '+control.value);
+                assert(control.closest('label').hidden===!expected,'Overlay visibility mismatch');
+                assert(el(control.value+'-opacity').disabled===!expected,'Opacity compatibility mismatch');
+            }
         }
         el('base').value='grpk_local';
+        syncOverlayCompatibility();
         el('style').value='custom';
         el('lat').value='55.265';
         el('lon').value='25.775';
         el('settings').requestSubmit();
         await ready();
-        return 'PASS local GRPK base preview and availability of wetlands, forest boundaries and forest rides';
+        return 'PASS local GRPK preview and overlay compatibility across all available bases';
     }
     const before = viewLast.zoom;
     const scale=el('scale').value;
@@ -426,13 +510,31 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     el('settings').requestSubmit();
     await ready();
     assert(!el('preview').hidden,'Update preview did not restore the sheet');
+    const sheet=el('preview');
+    sheet.setPointerCapture=()=>{};
+    const beforeSheetDrag=Number(el('lon').value);
+    for(const [name,x] of [['pointerdown',200],['pointermove',226]])
+        sheet.dispatchEvent(new PointerEvent(name,{clientX:x,clientY:100}));
+    assert(!el('previewdrag').hidden && start.dx>0 && start.dx<=printContext.width*(printMargin-1)/2,'Print margin did not support bounded live dragging');
+    sheet.dispatchEvent(new PointerEvent('pointerup',{clientX:226,clientY:100}));
+    await ready();
+    assert(Number(el('lon').value)<beforeSheetDrag && viewLast.p.lon===Number(el('lon').value) && previewIsCurrent(),'Print drag did not update both maps');
+    const captured=payload();
+    updateShareUrl();
+    const previousUrl=location.href;
+    history.replaceState(null,'',el('share-url').value);
+    el('paper').value=captured.paper==='A4'?'A3':'A4';
+    el('contours-opacity').value='13';
+    restoreSharedSettings();
+    history.replaceState(null,'',previousUrl);
+    assert(JSON.stringify(payload())===JSON.stringify(captured),'Shared settings did not restore print configuration');
     window.fetch=originalFetch;
     el('preparefiles').click();
     await filesReady();
     assert(!el('download').hidden,'Browser did not expose a PDF download');
     const pdf=await (await fetch(el('download').href)).arrayBuffer();
     assert(new TextDecoder().decode(pdf.slice(0,5))==='%PDF-','Download body is not a PDF');
-    return 'PASS OSM default, preview, navigation zoom, MGRS search, forest preset, saved settings, drag without preview render, batched wheel zoom, keyboard pan, PDF download';
+    return 'PASS OSM default, preview, navigation zoom, MGRS search, forest preset, saved opacity, upper map drag, batched wheel zoom, keyboard pan, bounded print drag and synchronisation, shared settings, PDF download';
 })()`});
 if(check.exceptionDetails || errors.length) {
     console.error(check.exceptionDetails?.exception?.description || errors);

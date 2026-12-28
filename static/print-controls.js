@@ -64,6 +64,7 @@ $('settings').addEventListener('change',event=>{
         $('retrylocal').hidden=true;
         clearExportLinks();
     }
+    if(event.target.matches('#lat,#lon,#mode'))updateImageryDate();
     if(viewLast&&event.target.matches('#paper,#orientation,#scale')){
         refreshPrintViewport();
     }

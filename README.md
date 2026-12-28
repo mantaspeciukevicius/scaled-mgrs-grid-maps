@@ -165,6 +165,13 @@ Ten rotating files cap retention at 100 MB total. Browser reports omit coordinat
 query strings and error text. Requests blocked upstream may never reach the log.
 
 Navigation uses cached local OpenStreetMap tiles and preloads surrounding areas.
+
+For ORT10LT, the area panel displays the provider-reported acquisition date at
+the print centre when Geoportal returns an unambiguous date. Dates can vary
+within a sheet. The lookup runs separately from rendering and does not
+guarantee the imagery is the newest available. Run
+`node browser_smoke.mjs http://127.0.0.1:8769 --imagery` for browser coverage of
+date refreshes, stale requests, and unavailable metadata.
 Physical printer calibration remains pending.
 
 ### Reading a print that crosses 24°E

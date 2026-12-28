@@ -184,12 +184,17 @@ function updateCoverage() {
 $('settings').addEventListener('change',updateCoverage);
 
 // Metadata is independent of the map operation and never delays rendering.
-let imageryDateTimer, imageryDateRequest;
+let imageryDateTimer, imageryDateRequest, imageryDateKey;
 function updateImageryDate(p=payload()) {
+    const source=p.base||p.mode;
+    const aerial=source==='aerial'||source==='hybrid';
+    const key=aerial?`${p.lat},${p.lon}`:null;
+    if(key===imageryDateKey)return;
+    imageryDateKey=key;
     clearTimeout(imageryDateTimer);
     imageryDateRequest?.abort();
     const status=$('imagery-date');
-    status.hidden=(p.base||p.mode)!=='aerial' && p.mode!=='hybrid';
+    status.hidden=!aerial;
     if(status.hidden)return;
     status.textContent='Imagery acquisition date: checking…';
     const controller=new AbortController();
