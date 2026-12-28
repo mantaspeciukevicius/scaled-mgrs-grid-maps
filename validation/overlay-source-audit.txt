@@ -1,0 +1,28 @@
+Vilnius 25000 topo 2.12 image/png 1234094
+Vilnius 25000 detail 2.0 image/png 953435
+Vilnius 25000 grpk_local 5.56 image/png 884519
+Vilnius 25000 aerial 2.54 image/png 1861804
+Vilnius 25000 aerial2 2.78 image/png 1878960
+Vilnius 25000 osm 6.49 image/png 1169491
+Vilnius 25000 blank 0.05 image/png 16298
+Vilnius 50000 topo 2.35 image/png 1617640
+Vilnius 50000 detail 2.17 image/png 1183178
+Vilnius 50000 grpk_local 16.31 image/png 1065153
+Vilnius 50000 aerial 2.79 image/png 1756071
+Vilnius 50000 aerial2 2.79 image/png 1822691
+Vilnius 50000 osm 15.25 image/png 1245538
+Vilnius 50000 blank 0.05 image/png 16204
+Labanoras 25000 topo 1.33 image/png 780295
+Labanoras 25000 detail 1.17 image/png 560864
+Labanoras 25000 grpk_local 1.41 image/png 269101
+Labanoras 25000 aerial 2.42 image/png 1395854
+Labanoras 25000 aerial2 0.43 HTTP Error 422: Unprocessable Entity
+Labanoras 25000 osm 0.37 image/png 181085
+Labanoras 25000 blank 0.06 image/png 16206
+Labanoras 50000 topo 2.08 image/png 1157237
+Labanoras 50000 detail 1.32 image/png 810395
+Labanoras 50000 grpk_local 2.96 image/png 455427
+Labanoras 50000 aerial 2.64 image/png 1321883
+Labanoras 50000 aerial2 0.44 HTTP Error 422: Unprocessable Entity
+Labanoras 50000 osm 0.65 image/png 304576
+Labanoras 50000 blank 0.05 image/png 16108

@@ -7,7 +7,8 @@ const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{
     for(const id of sourceOrder){
         const source=baseCatalog.find(item=>item.id===id);
         if(!source)continue;
-        const name=source.year?`${sourceLabels[id]} (${source.year})`:sourceLabels[id];
+        const types={topo:'Topographic',aerial:'Aerial',aerial2:'Aerial 2008',detail:'Reference map',grpk_local:'Reference map',osm:'Street map',blank:'No base map'};
+        const name=`${sourceLabels[id]} — ${types[id]}${source.year&&id!=='osm'?` ${source.year}`:''}`;
         const option=new Option(name,id);
         option.disabled=!source.available;
         $('base').add(option);
