@@ -84,3 +84,20 @@ def test_refresh_loop_retries_then_returns_to_daily_schedule(monkeypatch):
     except Finished:
         pass
     assert delays == [30, 120, 86400]
+
+
+def test_declination_matches_noaa_wmm2025_reference():
+    # NOAA WMM2025testvalues.pdf, main field at zero ellipsoidal height.
+    from magnetic_model import declination_for
+
+    for year, lat, lon, expected in (
+        (2025.0, 80, 0, 1.28),
+        (2025.0, 0, 120, -0.16),
+        (2025.0, -80, -120, 68.78),
+        (2027.5, 80, 0, 2.59),
+        (2027.5, 0, 120, -0.24),
+        (2027.5, -80, -120, 68.49),
+    ):
+        actual, model = declination_for(lat, lon, year)
+        assert model == "WMM-2025"
+        assert abs(actual - expected) <= 0.005

@@ -94,6 +94,7 @@ function updateStyles(){
 }
 
 Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
+    restoreSharedSettings();
     updateStyles();
     syncContourInterval();
     syncPreviewAction();

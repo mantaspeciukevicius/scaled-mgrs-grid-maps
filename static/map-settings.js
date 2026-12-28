@@ -30,3 +30,55 @@ $('savepreset').onclick=()=>{const n=prompt('Configuration name');if(!n||!n.trim
 $('deletepreset').onclick=()=>{const all=saved();delete all[$('preset').value];localStorage.setItem(presetKey,JSON.stringify(all));refreshPresets();};
 $('preset').onchange=()=>{const p=saved()[$('preset').value];if(!p)return;for(const k of ['lat','lon','paper','scale','mode','interval'])$(k).value=p[k];$('orientation').value=p.landscape?'landscape':'portrait';$('contours').checked=p.contours;$('grid').checked=p.grid!==false;$('style').value='custom';$('base').value=p.base||'legacy';for(const e of document.querySelectorAll('#overlays input[type=checkbox]')){e.checked=!e.disabled&&Object.hasOwn(p.overlays||{},e.value);if(e.checked)$(e.value+'-opacity').value=p.overlays[e.value]*100;}if(!$('base').value||$('base').selectedOptions[0]?.disabled){$('status').textContent='Saved base unavailable';return;}last=null;clearPrintImage();syncContourInterval();task(()=>workspace());};
 refreshPresets();
+
+function updateShareUrl() {
+    const {mode,...settings}=payload();
+    const url=new URL(location.pathname,location.origin);
+    url.hash=new URLSearchParams({map:JSON.stringify(settings)});
+    $('share-url').value=url.href;
+    $('share-status').textContent='';
+}
+$('share-settings').addEventListener('toggle',()=>{if($('share-settings').open)updateShareUrl();});
+$('copy-share').onclick=async()=>{
+    updateShareUrl();
+    try {
+        await navigator.clipboard.writeText($('share-url').value);
+        $('share-status').textContent='Link copied.';
+    } catch {
+        $('share-url').focus();
+        $('share-url').select();
+        $('share-status').textContent='Copy the selected link.';
+    }
+};
+
+function restoreSharedSettings() {
+    const encoded=new URLSearchParams(location.hash.slice(1)).get('map');
+    if(encoded===null)return;
+    try {
+        if(encoded.length>4096)throw Error();
+        const p=JSON.parse(encoded);
+        if(!Number.isFinite(p.lat)||p.lat<53||p.lat>57||
+            !Number.isFinite(p.lon)||p.lon<18||p.lon>=30||
+            !['A4','A3'].includes(p.paper)||![25000,50000].includes(p.scale)||
+            ![p.landscape,p.grid,p.contours].every(value=>typeof value==='boolean')||
+            ![...$('interval').options].some(option=>Number(option.value)===p.interval)||
+            !baseCatalog.some(base=>base.id===p.base&&base.available))throw Error();
+        const overlays=[...document.querySelectorAll('#overlays input[type=checkbox]')];
+        for(const [id,value] of Object.entries(p.overlays||{})){
+            if(!overlays.some(input=>input.value===id&&!input.disabled)||
+                !Number.isFinite(value)||value<0||value>1)throw Error();
+        }
+        for(const key of ['lat','lon','paper','scale','interval','base'])$(key).value=p[key];
+        $('orientation').value=p.landscape?'landscape':'portrait';
+        $('style').value='custom';
+        $('grid').checked=p.grid;
+        $('contours').checked=p.contours;
+        for(const input of overlays){
+            input.checked=!input.disabled&&Object.hasOwn(p.overlays||{},input.value);
+            if(input.checked)$(input.value+'-opacity').value=p.overlays[input.value]*100;
+        }
+        showCentre(p.lat,p.lon,'Shared location');
+    } catch {
+        $('gpsstatus').textContent='Shared map settings are invalid or use an unavailable source.';
+    }
+}

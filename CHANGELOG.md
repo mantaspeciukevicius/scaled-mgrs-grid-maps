@@ -223,3 +223,6 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Add browser geolocation, reuse decoded navigation tiles and show estimated print queue wait.
 - Collapse request diagnostics under Technical details.
 - Check all eight print layouts across 100 km grid squares plus four border and two coastal sheets with `verify_edges.py`.
+- Add a dedicated fullscreen preview button with zoom controls and preserve dragging on the inline preview.
+- Add shareable links for the print area and settings. Opening a link restores the settings without starting a print render.
+- Check zero-height magnetic declination against six published NOAA WMM2025 reference values.

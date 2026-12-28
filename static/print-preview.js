@@ -107,3 +107,25 @@ $('retrylocal').onclick = () => {
     $('exportstatus').textContent='';
     task(() => preview());
 };
+
+const expandedPreview=$('expanded-preview');
+const expandedImage=$('expanded-image');
+let expandedZoom=1;
+function zoomExpandedPreview(factor) {
+    expandedZoom=Math.max(1,Math.min(4,expandedZoom*factor));
+    expandedImage.style.width=expandedZoom*100+'%';
+    $('preview-zoom-out').disabled=expandedZoom===1;
+    $('preview-zoom-in').disabled=expandedZoom===4;
+}
+$('expand-preview').onclick=()=>{
+    if($('preview').hidden)return;
+    expandedImage.src=$('preview').toDataURL('image/png');
+    expandedZoom=1;
+    zoomExpandedPreview(1);
+    expandedPreview.showModal();
+    $('expanded-scroll').scrollTo(0,0);
+};
+$('preview-zoom-in').onclick=()=>zoomExpandedPreview(1.5);
+$('preview-zoom-out').onclick=()=>zoomExpandedPreview(1/1.5);
+$('close-expanded-preview').onclick=()=>expandedPreview.close();
+expandedPreview.addEventListener('close',()=>expandedImage.removeAttribute('src'));
