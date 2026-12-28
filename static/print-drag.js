@@ -1,7 +1,7 @@
 'use strict';
 const printCanvas=$('preview');
 const dragCanvas=$('previewdrag');
-const printMargin=1.35;
+const printMargin=1.42;
 let printContext=null;
 
 function preparePrintDrag(sheet) {

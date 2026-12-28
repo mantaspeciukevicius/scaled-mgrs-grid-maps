@@ -267,7 +267,7 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
         margin_image=None
         if include_margin:
             pw,ph,w,h,sr,(x0,y0,x1,y1),width,height=g
-            px,py=round(width*.175),round(height*.175)
+            px,py=round(width*.21),round(height*.21)
             dx,dy=(x1-x0)*px/width,(y1-y0)*py/height
             try:
                 margin_bounds=(x0-dx,y0-dy,x1+dx,y1+dy)
