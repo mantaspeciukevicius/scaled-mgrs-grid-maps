@@ -180,7 +180,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     if (${restricted}) {
         if (${allSources}) {
             el('sourcechecks').open=true;
-            const sourceNames=['Blank','OpenStreetMap','GRPK (local)','ORT10LT','ORT2LT','TOP50LKS','GRPK (Geoportal)'];
+            const sourceNames=['Blank','OpenStreetMap','GRPK (local)','ORT10LT','TOP50LKS','GRPK (Geoportal)'];
             const reports=[];
             for(const [lat,lon,isForest] of [[54.6872,25.2797,false],[55.265,25.775,true]]){
                 el('lat').value=lat;
@@ -188,15 +188,11 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
                 el('checksources').click();
                 await ready();
                 const rows=[...el('sourcechecklist').children].map(node=>node.textContent);
-                assert(rows.length===7,'Expected seven source checks: '+rows.join(' / '));
+                assert(rows.length===6,'Expected six source checks: '+rows.join(' / '));
                 for(const name of sourceNames){
                     const row=rows.find(value=>value.startsWith(name+': '));
                     assert(row,'Missing check for '+name);
-                    if(isForest && name==='ORT2LT'){
-                        assert(row.includes('HTTP 422') && row.includes('ORT2LT returned a blank map'),row);
-                    }else{
-                        assert(row.includes('Rendered'),row);
-                    }
+                    assert(row.includes('Rendered'),row);
                 }
                 reports.push({lat,lon,rows});
             }
@@ -337,7 +333,7 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
     await ready();
     assert(!el('preview').hidden && pixels(el('preview'))>30,'Missing print preview');
     if (${process.argv.includes('--geoportal')}) {
-        for(const id of ['aerial','aerial2','topo','detail']){
+        for(const id of ['aerial','topo','detail']){
             const option=[...el('base').options].find(item=>item.value===id);
             assert(option && !option.disabled,id+' base is unavailable');
         }

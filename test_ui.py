@@ -54,3 +54,8 @@ def test_frontend_asset_revision():
     html = TestClient(app).get('/').text
     assert '/static/workspace.js?v=' + frontend_revision() in html
     assert 'v=share-v47' not in html
+
+
+def test_retired_aerial_source():
+    from api import sources
+    assert 'aerial2' not in {source['id'] for source in sources()['bases']}

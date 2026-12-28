@@ -3,11 +3,11 @@ const healthReady=request('/health').then(r=>r.json()).then(h=>{$('health').text
 
 const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{
     baseCatalog=c.bases;
-    const sourceOrder=['topo','aerial','aerial2','detail','grpk_local','osm','blank'];
+    const sourceOrder=['topo','aerial','detail','grpk_local','osm','blank'];
     for(const id of sourceOrder){
         const source=baseCatalog.find(item=>item.id===id);
         if(!source)continue;
-        const types={topo:'Topographic',aerial:'Aerial',aerial2:'Aerial 2008',detail:'Reference map',grpk_local:'Reference map',osm:'Street map',blank:'No base map'};
+        const types={topo:'Topographic',aerial:'Aerial',detail:'Reference map',grpk_local:'Reference map',osm:'Street map',blank:'No base map'};
         const name=`${sourceLabels[id]} — ${types[id]}${source.year&&id!=='osm'?` ${source.year}`:''}`;
         const option=new Option(name,id);
         option.disabled=!source.available;

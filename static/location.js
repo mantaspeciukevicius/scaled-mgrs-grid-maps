@@ -172,7 +172,6 @@ function updateCoverage() {
             const response=await fetch(requestUrl('/coverage',p),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
             if(!response.ok)throw Error();
             const {warnings}=await response.json();
-            if(p.base==='aerial2')warnings.push('ORT2LT covers selected areas. Check the preview before printing.');
             if(!controller.signal.aborted)label.textContent=warnings.join(' ');
         } catch {
             if(!controller.signal.aborted){

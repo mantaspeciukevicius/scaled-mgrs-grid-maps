@@ -189,7 +189,7 @@ def sources():
     allowed=set(cfg.get('approved_remote',[])) if os.getenv('ALLOW_REMOTE')=='1' else set()
     groups=cfg.get('vector_groups',{})
     bases=[{'id':'blank','available':True}]
-    bases.extend({'id':key,'available':key in allowed} for key in SERVICES)
+    bases.extend({'id':key,'available':key in allowed} for key in SERVICES if key != 'aerial2')
     bases.extend({'id':key,'available':bool(cfg.get('attribution') and groups.get(group))}
                  for key,group in LOCAL_BASES.items())
     overlays=[
