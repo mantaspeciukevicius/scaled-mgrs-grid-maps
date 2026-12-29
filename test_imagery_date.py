@@ -18,6 +18,9 @@ def test_ambiguous_and_failure():
     payload={'results':[{'layerId':2,'attributes':{'Data':'2025.06.15'}},{'layerId':5,'attributes':{'Data':'2026.06.15'}}]}
     with patch('imagery_date.urllib.request.urlopen',return_value=io.BytesIO(json.dumps(payload).encode())):
         assert imagery_date(54.6872,25.2797)['status']=='ambiguous'
-    with patch('imagery_date.urllib.request.urlopen',side_effect=TimeoutError):
-        assert imagery_date(55.27,25.78)['status']=='unavailable'
+    with patch('imagery_date.urllib.request.urlopen',side_effect=[
+        TimeoutError(), io.BytesIO(json.dumps({'results':[payload['results'][0]]}).encode()),
+    ]):
+        assert imagery_date(55.27,25.78)['status']=='retryable'
+        assert imagery_date(55.27,25.78)['date']=='2025-06-15'
     _lookup.cache_clear()

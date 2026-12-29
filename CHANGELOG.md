@@ -228,3 +228,4 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Check zero-height magnetic declination against six published NOAA WMM2025 reference values.
 - Keep ORT10LT provider-reported acquisition dates current as the print centre changes. Reuse the current lookup when zoom or paper settings leave the centre unchanged.
 - Expand Chromium checks for the Forest preset, overlay compatibility, both map drags, shared settings, and imagery date refresh and cancellation.
+- Retry a transient ORT10LT acquisition-date failure once at the same print centre, with cancellation when the centre or source changes.

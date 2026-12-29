@@ -199,15 +199,33 @@ function updateImageryDate(p=payload()) {
     status.textContent='Imagery acquisition date: checking…';
     const controller=new AbortController();
     imageryDateRequest=controller;
-    imageryDateTimer=setTimeout(async()=>{
+    const url='/imagery-date?'+new URLSearchParams({lat:p.lat,lon:p.lon});
+    const unavailable='Imagery acquisition date at print centre: unavailable';
+    async function lookup(retryAllowed) {
+        let retryable=false;
         try {
-            const response=await fetch('/imagery-date?'+new URLSearchParams({lat:p.lat,lon:p.lon}),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(7000)])});
-            if(!response.ok)throw Error('Metadata unavailable');
-            const data=await response.json();
-            if(controller.signal.aborted)return;
-            status.textContent=data.date?`Provider-reported ${data.imagery_type} date at print centre: ${data.date}`:'Imagery acquisition date at print centre: unavailable';
-        } catch(error) {
-            if(!controller.signal.aborted)status.textContent='Imagery acquisition date at print centre: unavailable';
+            const response=await fetch(url,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(7000)])});
+            if(response.ok){
+                const data=await response.json();
+                if(controller.signal.aborted)return;
+                if(data.date){
+                    status.textContent=`Provider-reported ${data.imagery_type} date at print centre: ${data.date}`;
+                    return;
+                }
+                retryable=data.status==='retryable';
+            }else{
+                retryable=response.status===408||response.status>=500;
+            }
+        } catch {
+            retryable=true;
         }
-    },300);
+        if(controller.signal.aborted)return;
+        if(retryAllowed&&retryable){
+            status.textContent='Imagery acquisition date: retrying…';
+            imageryDateTimer=setTimeout(()=>lookup(false),1000);
+        }else{
+            status.textContent=unavailable;
+        }
+    }
+    imageryDateTimer=setTimeout(()=>lookup(true),300);
 }

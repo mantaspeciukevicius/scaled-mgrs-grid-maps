@@ -34,5 +34,7 @@ def _lookup(lat, lon, day):
 def imagery_date(lat, lon):
     try:
         return _lookup(lat, lon, int(time.time()//86400))
-    except (OSError, ValueError):
+    except OSError:
+        return {'date':None,'imagery_type':None,'status':'retryable'}
+    except ValueError:
         return {'date':None,'imagery_type':None,'status':'unavailable'}
