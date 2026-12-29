@@ -33,7 +33,7 @@ for name,suffix in layers.items():
             if name=='places':
                 if not props.get('name'):
                     continue
-                minimum={'city':8,'town':9,'village':10}.get(cls,12)
+                minimum={'national_capital':8,'city':8,'town':9,'village':10,'suburb':11}.get(cls,12)
             feature={'type':'Feature','geometry':{'type':record.geometry.type,'coordinates':record.geometry.coordinates},
                      'properties':props,'tippecanoe':{'minzoom':minimum}}
             stream.write(json.dumps(feature,ensure_ascii=False,separators=(',',':'))+'\n')
