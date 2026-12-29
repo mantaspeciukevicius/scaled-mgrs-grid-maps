@@ -201,3 +201,19 @@ every interface. On LarkBox, the homelab recovery timer waits for the configured
 address before repairing the service. It verifies both published endpoints
 because the in-container health check cannot detect missing host mappings.
 The container uses its bundled magnetic model while NOAA refresh retries.
+
+### Vector navigation pilot
+
+The upper navigation map uses the local MapLibre vector pilot near Vilnius and
+Labanoras. V1 raster navigation is used elsewhere, when the local archive is
+missing, or when the vector engine fails. Use `?nav=v1` to select V1 for one
+session, or set `ENABLE_NAV_V2=0` in the Compose environment to disable V2.
+The print preview and exports still use the existing render pipeline.
+
+The pilot archive is installed in the configured data mount as
+`pilot/nav-v2-6224fce0242f.pmtiles`. It was built from the local Geofabrik OSM
+GeoPackage and is separate from application source. Archive URLs carry the
+content revision to prevent mixing byte ranges from different releases.
+Run `node browser_vector_smoke.mjs http://127.0.0.1:8769` with the Chromium
+debugging session running on port 19327 to check V2, PDF export and V1 fallback.
+Use an isolated app instance for the WebGL-disabled test.

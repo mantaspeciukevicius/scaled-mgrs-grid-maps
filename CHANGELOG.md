@@ -229,3 +229,4 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Keep ORT10LT provider-reported acquisition dates current as the print centre changes. Reuse the current lookup when zoom or paper settings leave the centre unchanged.
 - Expand Chromium checks for the Forest preset, overlay compatibility, both map drags, shared settings, and imagery date refresh and cancellation.
 - Retry a transient ORT10LT acquisition-date failure once at the same print centre, with cancellation when the centre or source changes.
+- Enable vector navigation for the Vilnius and Labanoras pilot areas, with the centred, UTM-aligned print outline and automatic V1 raster fallback. The lower print preview and export renderer are unchanged.

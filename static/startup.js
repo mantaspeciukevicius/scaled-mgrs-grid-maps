@@ -103,7 +103,7 @@ Promise.all([healthReady,sourcesReady,startupReady]).then(()=>{
     syncContourInterval();
     syncPreviewAction();
     return task(async()=>{
-        if(!viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(navigationSettings(payload()))){
+        if(!forceRaster || !viewLast || JSON.stringify(viewLast.p)!==JSON.stringify(navigationSettings(payload()))){
             await workspace();
         }
     });

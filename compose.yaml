@@ -11,6 +11,7 @@ services:
       MAP_CONFIG: /config/config.json
       MAP_STARTUP_IMAGE: "${MAP_STARTUP_IMAGE:-}"
       ALLOW_REMOTE: "${ALLOW_REMOTE:-0}"
+      ENABLE_NAV_V2: "${ENABLE_NAV_V2:-1}"
     volumes:
       - print-exports:/var/lib/map-exports
       - error-logs:/var/log/map-studio

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI,HTTPException,Query,Request
 from starlette.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse,JSONResponse,Response
+from fastapi.responses import FileResponse,HTMLResponse,JSONResponse,Response
 from pydantic import BaseModel,Field,ConfigDict,ValidationError
 from local_layers import ElevationCoverageError
 from render import ProviderUnavailable,ProviderTransportError,check_coverage,geometry,mosaic,pdf,map_source_year,SERVICES,AERIAL_BASES,REMOTE_CREDITS,RemoteCoverageError,RenderCancelled,check_render_cancelled,render_cancelled
@@ -424,10 +424,45 @@ def compressed_home(html):
 
 
 app.mount('/static',FrontendFiles(directory=Path(__file__).parent/'static'),name='static')
+NAV_V2_ARCHIVE = Path('/data/pilot/nav-v2-6224fce0242f.pmtiles')
+
+
+def vector_navigation_available():
+    return os.getenv('ENABLE_NAV_V2') == '1' and NAV_V2_ARCHIVE.is_file()
+
+
+@app.get('/navigation/vector-archive/6224fce0242f.pmtiles', include_in_schema=False)
+def navigation_vector_archive():
+    if not vector_navigation_available():
+        raise HTTPException(404, 'Vector navigation unavailable')
+    return FileResponse(NAV_V2_ARCHIVE, media_type='application/octet-stream',
+                        headers={'Cache-Control': 'public, max-age=31536000, immutable'})
+
+
+@app.get('/vector-outline', include_in_schema=False)
+def vector_outline(settings: str = Query(max_length=4096)):
+    if not vector_navigation_available():
+        raise HTTPException(404, 'Vector navigation unavailable')
+    from pyproj import Transformer
+    sheet = parse_settings(Sheet, settings)
+    _, _, _, _, epsg, bounds, *_ = geom(sheet)
+    w, s, e, n = bounds
+    inv = Transformer.from_crs(epsg, 4326, always_xy=True)
+    corners = [(w, s), (e, s), (e, n), (w, n), (w, s)]
+    ring = [
+        inv.transform(x + (xx - x) * i / 16, y + (yy - y) * i / 16)
+        for (x, y), (xx, yy) in zip(corners, corners[1:])
+        for i in range(16)
+    ]
+    return {'type': 'Polygon', 'coordinates': [ring + [ring[0]]]}
+
+
 @app.get('/',include_in_schema=False)
 def home(request: Request):
     html=(Path(__file__).parent/'static/index.html').read_text(encoding='utf-8')
     html=html.replace('v=share-v47', 'v='+frontend_revision())
+    if vector_navigation_available():
+        html=html.replace('data-nav-v2="0"', 'data-nav-v2="1"')
     configured_path=os.getenv('MAP_STARTUP_IMAGE')
     if configured_path and 'osm' in config().get('vector_groups',{}):
         path=Path(configured_path)

@@ -7,7 +7,29 @@ function setPrintRectangle(zoom) {
     const size=100/zoom+'%';
     $('printrect').style.width=size;
     $('printrect').style.height=size;
+    updateNavigationInfo(zoom);
 }
+
+function updateNavigationInfo(zoom=viewZoom) {
+    if(!viewLast)return;
+    const p=viewLast.p;
+    const width=view.getBoundingClientRect().width;
+    if(!width||!p.scale||!['A4','A3'].includes(p.paper))return;
+    // Match render.geometry: horizontal sheet dimension minus 20 mm.
+    const paperWidth=p.paper==='A4'?(p.landscape?297:210):(p.landscape?420:297);
+    const span=(paperWidth-20)*p.scale/1000*zoom;
+    const metresPerPixel=span/width;
+    const target=metresPerPixel*Math.min(100,width*.28);
+    const power=10**Math.floor(Math.log10(target));
+    const distance=([5,2,1].find(n=>n*power<=target)||1)*power;
+    $('nav-print-info').textContent=p.paper+' · 1:'+p.scale.toLocaleString('en-US');
+    $('nav-scale-label').textContent=distance>=1000?distance/1000+' km':distance+' m';
+    $('nav-scale-line').style.width=distance/metresPerPixel+'px';
+    $('nav-print-info').hidden=false;
+    $('nav-scale').hidden=false;
+}
+
+new ResizeObserver(()=>updateNavigationInfo()).observe(view);
 
 let printViewportPending=false;
 
@@ -27,6 +49,67 @@ function navigationSettings(p) {
 
 const navigationTiles = createNavigationTiles(view, viewImage, $('navigationcredit'));
 
+const forceRaster=document.body.dataset.navV2!=='1'||new URLSearchParams(location.search).get('nav')==='v1';
+let vectorNav, vectorActive=false, vectorFailed=false;
+function deactivateVector(){
+    vectorActive=false;
+    vectorNav?.dispose();
+    view.classList.remove('vector-navigation');
+}
+function vectorCentre(lat,lon){
+    if(busy)return false;
+    task(async()=>{
+        await workspace({...payload(),lat,lon});
+        $('lat').value=lat;
+        $('lon').value=lon;
+        showCentre(lat,lon);
+        last=null;
+        clearPrintImage();
+        $('summary').textContent='Print centre moved. Select Generate preview to see the new sheet.';
+        $('coords').textContent='';
+    });
+    return true;
+}
+function vectorFailure(){
+    vectorFailed=true;
+    const fallback=()=>{
+        if(!vectorActive)return;
+        if(busy){setTimeout(fallback,100);return;}
+        task(()=>workspace());
+    };
+    setTimeout(fallback,0);
+}
+async function tryVector(p,signal){
+    if(forceRaster||vectorFailed||p.base!=='osm')return false;
+    const deadline=AbortSignal.any([signal,AbortSignal.timeout(7000)]);
+    try{
+        if(!vectorNav){
+            const module=await import('/static/vector/navigation.mjs');
+            vectorNav=await module.createVectorNavigation($('nav-vector'),$('nav-vector-outline'),
+                vectorCentre,vectorFailure,deadline);
+        }
+        if(!vectorNav.covers(p))return false;
+        view.style.aspectRatio='900 / 600';
+        // Let MapLibre measure the viewport even before the raster canvas is hidden.
+        view.classList.add('vector-navigation');
+        const used=await vectorNav.show(p,deadline);
+        if(!used)return false;
+        vectorActive=true;
+        view.classList.add('vector-navigation');
+        view.classList.remove('tiled-navigation');
+        navigationTiles.stopPreload();
+        viewImage.hidden=true;
+        $('printrect').hidden=true;
+        $('nav-engine').textContent='V2 · vector navigation pilot';
+        return true;
+    }catch(error){
+        deactivateVector();
+        signal.throwIfAborted();
+        vectorFailed=true;
+        console.warn('Using V1 navigation',error);
+        return false;
+    }
+}
 async function workspace(p=payload()) {
     updateImageryDate({...payload(),lat:p.lat,lon:p.lon});
     p=navigationSettings(p);
@@ -36,6 +119,15 @@ async function workspace(p=payload()) {
     $('viewstatus').classList.add('loading-dots');
     $('viewloading').hidden = false;
     try {
+        if(await tryVector(p,operationController.signal)){
+            viewLast={p,zoom};
+            updateNavigationInfo(zoom);
+            $('viewstatus').textContent='';
+            return;
+        }
+        deactivateVector();
+        $('nav-engine').textContent=forceRaster?'V1 · raster navigation':
+            vectorFailed?'V1 · vector map unavailable':'V1 · outside the vector pilot';
         const settings = {...p, zoom, width: 900, navigation: true};
         let tiled = false;
         if (p.base === 'osm') {
@@ -89,6 +181,7 @@ async function finishZoom() {
 
 function zoomView(factor, debounce=false) {
     if(busy||pinch||viewStart||!viewLast)return;
+    if(vectorActive){vectorNav.zoom(-Math.log2(factor));return;}
     const next=Math.max(.5,Math.min(4,viewZoom*factor));
     if(next===viewZoom)return;
     viewZoom=next;
@@ -102,7 +195,7 @@ function zoomView(factor, debounce=false) {
 $('zoomin').onclick=()=>zoomView(1/1.25);
 $('zoomout').onclick=()=>zoomView(1.25);
 view.addEventListener('wheel',event=>{
-    if(document.activeElement!==view||event.ctrlKey||!event.deltaY)return;
+    if(vectorActive||document.activeElement!==view||event.ctrlKey||!event.deltaY)return;
     event.preventDefault();
     zoomView(event.deltaY>0?1.25:1/1.25,true);
 },{passive:false});
@@ -138,7 +231,7 @@ function pinchDistance() {
 }
 
 view.onpointerdown = event => {
-    if (busy || zoomTimer || !viewLast || event.button !== 0 || pinch) return;
+    if (vectorActive||event.target.closest('.nav-zoom') || busy || zoomTimer || !viewLast || event.button !== 0 || pinch) return;
     const {pointerId: id, clientX: x, clientY: y, pointerType} = event;
     if (viewStart && (pointerType !== 'touch' || touchPoints.size !== 1)) return;
     view.focus({preventScroll:true});
@@ -192,7 +285,7 @@ function finishPointer(event, cancelled) {
 view.onpointercancel = event => finishPointer(event, true);
 view.onpointerup = event => finishPointer(event, false);
 view.onkeydown=event=>{
-    if(event.ctrlKey||event.metaKey||event.altKey||busy||pinch||zoomTimer||viewStart||!viewLast)return;
+    if(vectorActive||event.ctrlKey||event.metaKey||event.altKey||busy||pinch||zoomTimer||viewStart||!viewLast)return;
     const zoomKeys={'+':1/1.25,'=':1/1.25,'-':1.25};
     const panKeys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
     if(Object.hasOwn(zoomKeys,event.key)){
