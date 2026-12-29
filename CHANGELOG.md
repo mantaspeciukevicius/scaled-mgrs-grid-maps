@@ -230,3 +230,4 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Expand Chromium checks for the Forest preset, overlay compatibility, both map drags, shared settings, and imagery date refresh and cancellation.
 - Retry a transient ORT10LT acquisition-date failure once at the same print centre, with cancellation when the centre or source changes.
 - Enable vector navigation for the Vilnius and Labanoras pilot areas, with the centred, UTM-aligned print outline and automatic V1 raster fallback. The lower print preview and export renderer are unchanged.
+- Extend upper-map vector coverage across Lithuania. Publish validated tile revisions atomically and retain the previous revision for rollback.

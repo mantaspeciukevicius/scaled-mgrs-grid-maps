@@ -3,7 +3,7 @@ const line=(id,src,color,width,extra)=>layer(id,'line',src,{'line-color':color,'
 const zoomWidth=(start,end)=>['interpolate',['linear'],['zoom'],9,start,16,end];
 const main=['in',['get','fclass'],['literal',['motorway','trunk','primary','secondary','tertiary']]];
 const tracks=['in',['get','fclass'],['literal',['track','track_grade1','track_grade2','track_grade3','track_grade4','track_grade5','path','footway','cycleway','bridleway']]];
-export const style={version:8,sources:{pilot:{type:'vector',url:'pmtiles://'+new URL('/navigation/vector-archive/6224fce0242f.pmtiles',import.meta.url),
+export const vectorStyle=archive=>({version:8,sources:{pilot:{type:'vector',url:'pmtiles://'+new URL(archive,import.meta.url),
     attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ODbL'}},
     layers:[
         {id:'background',type:'background',paint:{'background-color':'#f3efe3'}},
@@ -21,5 +21,4 @@ export const style={version:8,sources:{pilot:{type:'vector',url:'pmtiles://'+new
             filter:['has','name'],layout:{'symbol-placement':'line','text-field':['get','name'],'text-font':['sans-serif'],'text-size':11}}),
         layer('places','symbol','places',{'text-color':'#302622','text-halo-color':'#fffdf7','text-halo-width':1.4},{
             filter:['has','name'],layout:{'text-field':['get','name'],'text-font':['sans-serif'],'text-size':13}}),
-    ]};
-
+    ]});

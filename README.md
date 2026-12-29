@@ -202,18 +202,25 @@ address before repairing the service. It verifies both published endpoints
 because the in-container health check cannot detect missing host mappings.
 The container uses its bundled magnetic model while NOAA refresh retries.
 
-### Vector navigation pilot
+### Vector navigation
 
-The upper navigation map uses the local MapLibre vector pilot near Vilnius and
-Labanoras. V1 raster navigation is used elsewhere, when the local archive is
+The upper navigation map uses local MapLibre vector tiles across Lithuania. V1 raster navigation is used elsewhere, when the local archive is
 missing, or when the vector engine fails. Use `?nav=v1` to select V1 for one
 session, or set `ENABLE_NAV_V2=0` in the Compose environment to disable V2.
 The print preview and exports still use the existing render pipeline.
 
-The pilot archive is installed in the configured data mount as
-`pilot/nav-v2-6224fce0242f.pmtiles`. It was built from the local Geofabrik OSM
-GeoPackage and is separate from application source. Archive URLs carry the
-content revision to prevent mixing byte ranges from different releases.
+The archive and atomic active/previous manifest are in the data mount under
+`navigation-v2/`. The weekly user systemd timer checks Geofabrik, downloads
+a newer GeoPackage only when its revision changes, and builds and validates a
+replacement archive before activation. It never writes to the print datasets.
+Each archive has a content-addressed URL so an update can leave old browsers
+on their existing revision. Older archives are retained for 30 days, and the
+active and previous archives are retained regardless of age.
+
+Check the updater logs with `journalctl --user -u mgrs-vector-update.service`.
+To roll back to the previous confirmed archive, run
+`.venv/bin/python scripts/update-vector-map.py --rollback` on LarkBox.
+New page loads pick up the rollback without restarting the web app.
 Run `node browser_vector_smoke.mjs http://127.0.0.1:8769` with the Chromium
 debugging session running on port 19327 to check V2, PDF export and V1 fallback.
 Use an isolated app instance for the WebGL-disabled test.

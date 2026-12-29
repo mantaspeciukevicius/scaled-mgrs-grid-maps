@@ -1,0 +1,14 @@
+[Unit]
+Description=Build and validate the next Lithuania navigation archive
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/containers/map-print-studio
+ExecStart=/opt/containers/map-print-studio/.venv/bin/python /opt/containers/map-print-studio/scripts/update-vector-map.py
+Nice=12
+IOSchedulingClass=idle
+CPUQuota=150%
+MemoryMax=2300M
+TimeoutStartSec=45min
+UMask=0022

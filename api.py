@@ -5,6 +5,7 @@ import math
 import hashlib
 from functools import lru_cache
 import asyncio,base64,io,json,logging,os,tempfile,threading,time
+import re
 from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
 from pathlib import Path
@@ -424,18 +425,44 @@ def compressed_home(html):
 
 
 app.mount('/static',FrontendFiles(directory=Path(__file__).parent/'static'),name='static')
-NAV_V2_ARCHIVE = Path('/data/pilot/nav-v2-6224fce0242f.pmtiles')
+NAV_VECTOR_ROOT = Path('/data/navigation-v2')
+
+
+def active_vector_revision():
+    if os.getenv('ENABLE_NAV_V2') != '1':
+        return None
+    try:
+        revision = json.loads((NAV_VECTOR_ROOT / 'state.json').read_text())['active']
+        if not isinstance(revision, str) or not re.fullmatch(r'[0-9a-f]{12}', revision):
+            return None
+        return revision if (NAV_VECTOR_ROOT / f'{revision}.pmtiles').is_file() else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def vector_navigation_available():
-    return os.getenv('ENABLE_NAV_V2') == '1' and NAV_V2_ARCHIVE.is_file()
+    return active_vector_revision() is not None
 
 
-@app.get('/navigation/vector-archive/6224fce0242f.pmtiles', include_in_schema=False)
-def navigation_vector_archive():
-    if not vector_navigation_available():
+@app.get('/navigation/vector-manifest', include_in_schema=False)
+def navigation_vector_manifest():
+    revision = active_vector_revision()
+    if revision is None:
         raise HTTPException(404, 'Vector navigation unavailable')
-    return FileResponse(NAV_V2_ARCHIVE, media_type='application/octet-stream',
+    return JSONResponse({'archive': f'/navigation/vector-archive/{revision}.pmtiles'},
+                        headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/navigation/vector-archive/{revision}.pmtiles', include_in_schema=False)
+def navigation_vector_archive(revision: str):
+    if os.getenv('ENABLE_NAV_V2') != '1' or not re.fullmatch(r'[0-9a-f]{12}', revision):
+        raise HTTPException(404, 'Vector navigation unavailable')
+    archive = NAV_VECTOR_ROOT / f'{revision}.pmtiles'
+    if not archive.is_file():
+        archive = Path('/data/pilot') / f'nav-v2-{revision}.pmtiles'
+    if not archive.is_file():
+        raise HTTPException(404, 'Vector archive unavailable')
+    return FileResponse(archive, media_type='application/octet-stream',
                         headers={'Cache-Control': 'public, max-age=31536000, immutable'})
 
 

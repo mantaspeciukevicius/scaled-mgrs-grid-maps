@@ -100,7 +100,7 @@ async function tryVector(p,signal){
         navigationTiles.stopPreload();
         viewImage.hidden=true;
         $('printrect').hidden=true;
-        $('nav-engine').textContent='V2 · vector navigation pilot';
+        $('nav-engine').textContent='V2 · vector navigation';
         return true;
     }catch(error){
         deactivateVector();
@@ -127,7 +127,7 @@ async function workspace(p=payload()) {
         }
         deactivateVector();
         $('nav-engine').textContent=forceRaster?'V1 · raster navigation':
-            vectorFailed?'V1 · vector map unavailable':'V1 · outside the vector pilot';
+            vectorFailed?'V1 · vector map unavailable':'V1 · outside vector coverage';
         const settings = {...p, zoom, width: 900, navigation: true};
         let tiled = false;
         if (p.base === 'osm') {

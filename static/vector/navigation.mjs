@@ -1,5 +1,5 @@
 import * as maplibre from './maplibre-gl.mjs';
-import {style} from './style.mjs';
+import {vectorStyle} from './style.mjs';
 
 let protocolRegistered=false;
 const responseJSON=async (url,signal)=>{
@@ -7,7 +7,19 @@ const responseJSON=async (url,signal)=>{
     if(!response.ok)throw Error('Vector map request failed');
     return response.json();
 };
-const inside=(lng,lat,[w,s,e,n])=>lng>=w&&lng<=e&&lat>=s&&lat<=n;
+function insideRing(lon,lat,ring){
+    let inside=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+        const [x,y]=ring[i], [previousX,previousY]=ring[j];
+        if((y>lat)!==(previousY>lat)&&lon<(previousX-x)*(lat-y)/(previousY-y)+x)inside=!inside;
+    }
+    return inside;
+}
+function coversPoint(coverage,lon,lat){
+    const polygons=coverage.type==='Polygon'?[coverage.coordinates]:coverage.coordinates;
+    return polygons.some(([exterior,...holes])=>insideRing(lon,lat,exterior)&&
+        !holes.some(ring=>insideRing(lon,lat,ring)));
+}
 const key=p=>JSON.stringify([p.lat.toFixed(9),p.lon.toFixed(9),p.paper,p.landscape,p.scale]);
 
 export async function createVectorNavigation(host,svg,onCentre,onFailure,signal){
@@ -17,10 +29,15 @@ export async function createVectorNavigation(host,svg,onCentre,onFailure,signal)
         maplibre.addProtocol('pmtiles',protocol.tile);
         protocolRegistered=true;
     }
-    const areas=Object.values(await responseJSON('/static/vector/coverage.json',signal));
+    const [coverage,manifest]=await Promise.all([
+        responseJSON('/static/vector/coverage.json',signal),
+        responseJSON('/navigation/vector-manifest',signal),
+    ]);
+    if(!/^\/navigation\/vector-archive\/[0-9a-f]{12}\.pmtiles$/.test(manifest.archive))throw Error('Invalid vector manifest');
+    const style=vectorStyle(manifest.archive);
     let map, settings, footprint, anchor, drawn='', syncing=false, ready=false;
     const path=svg.querySelector('path');
-    const covers=p=>areas.some(({bounds})=>inside(p.lon,p.lat,bounds));
+    const covers=p=>coversPoint(coverage,p.lon,p.lat);
     const exact=async(p,signal)=>responseJSON('/vector-outline?'+new URLSearchParams({settings:JSON.stringify(p)}),signal);
     function draw(){
         if(!map||!footprint)return;

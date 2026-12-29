@@ -1,0 +1,10 @@
+[Unit]
+Description=Update the Lithuania upper navigation map weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 03:15:00 Europe/Vilnius
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target
