@@ -412,9 +412,11 @@ class FrontendFiles(StaticFiles):
 @lru_cache(maxsize=1)
 def frontend_revision():
     digest = hashlib.sha256()
-    for path in sorted((Path(__file__).parent / 'static').iterdir()):
-        if path.suffix in ('.js', '.css'):
-            digest.update(path.name.encode())
+    static = Path(__file__).parent / 'static'
+    ignored = {'maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs'}
+    for path in sorted(static.rglob('*')):
+        if path.suffix in ('.js', '.css', '.mjs', '.geojson', '.json') and path.name not in ignored:
+            digest.update(path.relative_to(static).as_posix().encode())
             digest.update(path.read_bytes())
     return digest.hexdigest()[:16]
 
@@ -425,6 +427,10 @@ def compressed_home(html):
 
 
 app.mount('/static',FrontendFiles(directory=Path(__file__).parent/'static'),name='static')
+app.mount('/vector-build-' + frontend_revision(),
+          StaticFiles(directory=Path(__file__).parent / 'static' / 'vector'),
+          name='versioned-vector')
+
 NAV_VECTOR_ROOT = Path('/data/navigation-v2')
 
 
@@ -488,6 +494,7 @@ def vector_outline(settings: str = Query(max_length=4096)):
 def home(request: Request):
     html=(Path(__file__).parent/'static/index.html').read_text(encoding='utf-8')
     html=html.replace('v=share-v47', 'v='+frontend_revision())
+    html=html.replace('data-vector-build=""', f'data-vector-build="{frontend_revision()}"')
     if vector_navigation_available():
         html=html.replace('data-nav-v2="0"', 'data-nav-v2="1"')
     configured_path=os.getenv('MAP_STARTUP_IMAGE')

@@ -30,7 +30,7 @@ export async function createVectorNavigation(host,svg,onCentre,onFailure,signal)
         protocolRegistered=true;
     }
     const [coverage,manifest]=await Promise.all([
-        responseJSON('/static/vector/coverage.json',signal),
+        responseJSON(new URL('coverage.json',import.meta.url),signal),
         responseJSON('/navigation/vector-manifest',signal),
     ]);
     if(!/^\/navigation\/vector-archive\/[0-9a-f]{12}\.pmtiles$/.test(manifest.archive))throw Error('Invalid vector manifest');
@@ -77,7 +77,7 @@ export async function createVectorNavigation(host,svg,onCentre,onFailure,signal)
             for(const vertex of shape.coordinates[0])bounds.extend(vertex);
             map=new maplibre.Map({container:host,style,bounds,fitBoundsOptions:{padding:38,maxZoom:14},
                 minZoom:9,maxZoom:18,dragRotate:false,pitchWithRotate:false,
-                pixelRatio:Math.min(devicePixelRatio,2),fadeDuration:80,renderWorldCopies:false});
+                pixelRatio:Math.min(devicePixelRatio,2),fadeDuration:80,renderWorldCopies:false,attributionControl:{compact:true}});
             map.setCenter(point);
             map.touchZoomRotate.disableRotation();
             map.addControl(new maplibre.ScaleControl({unit:'metric'}),'bottom-left');

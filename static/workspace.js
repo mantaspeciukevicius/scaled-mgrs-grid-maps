@@ -84,7 +84,7 @@ async function tryVector(p,signal){
     const deadline=AbortSignal.any([signal,AbortSignal.timeout(7000)]);
     try{
         if(!vectorNav){
-            const module=await import('/static/vector/navigation.mjs');
+            const module=await import('/vector-build-'+document.body.dataset.vectorBuild+'/navigation.mjs');
             vectorNav=await module.createVectorNavigation($('nav-vector'),$('nav-vector-outline'),
                 vectorCentre,vectorFailure,deadline);
         }

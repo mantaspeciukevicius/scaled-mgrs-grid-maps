@@ -232,3 +232,4 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Enable vector navigation for the Vilnius and Labanoras pilot areas, with the centred, UTM-aligned print outline and automatic V1 raster fallback. The lower print preview and export renderer are unchanged.
 - Extend upper-map vector coverage across Lithuania. Publish validated tile revisions atomically and retain the previous revision for rollback.
 - Restore major place and district labels in the upper vector map at overview zooms. Give the capital and cities priority over smaller places.
+- Version the upper-map modules and label assets together so clients load a matching set. Show district labels at the phone overview zoom.

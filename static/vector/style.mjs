@@ -30,7 +30,7 @@ export const vectorStyle=archive=>({version:8,sources:{pilot:{type:'vector',url:
         line('main-outline','roads','#b48d62',zoomWidth(1,8),{filter:main}),
         line('main','roads','#f7d8a2',zoomWidth(.6,6),{filter:main}),
         overview('overview-major',major,8),
-        overview('overview-suburbs',['==',category,'suburb'],10),
+        overview('overview-suburbs',['==',category,'suburb'],9),
         layer('places-overview','symbol','places',labelPaint,{
             maxzoom:12,filter:['all',named,['!',major],['!=',category,'suburb']],layout:labelLayout}),
         layer('places','symbol','places',labelPaint,{minzoom:12,filter:named,layout:labelLayout}),
