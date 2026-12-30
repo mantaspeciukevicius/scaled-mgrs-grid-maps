@@ -236,3 +236,4 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Widen the lower print preview on phones and label the Expand control.
 - Show a clear update state after preview dragging and invalidate stale file links and pending exports.
 - Shorten the area instructions and fold the grid-north explanation into map help.
+- Handle pinch zoom and one-finger panning inside the expanded preview while preserving normal page zoom. Label the preview and print-quality export separately.

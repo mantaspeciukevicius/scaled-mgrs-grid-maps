@@ -219,3 +219,9 @@ details.diagnostic { font-size: .88rem; overflow-wrap: anywhere; color: #b6a69a;
     #printsurface, #preview { width: 100%; }
     #preview { max-height: none; }
 }
+
+#expanded-scroll { touch-action: none; }
+#expanded-image { user-select: none; -webkit-user-drag: none; }
+.expanded-tools { align-items: center; }
+.expanded-tools strong { margin-right: auto; }
+.download-actions:not(:has(#preparefiles:not([hidden]))) .print-quality-note { display: none; }

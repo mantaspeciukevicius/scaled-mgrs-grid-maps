@@ -111,22 +111,60 @@ $('retrylocal').onclick = () => {
 
 const expandedPreview=$('expanded-preview');
 const expandedImage=$('expanded-image');
+const expandedScroll=$('expanded-scroll');
+const previewTouches=new Map();
 let expandedZoom=1;
-function zoomExpandedPreview(factor) {
-    expandedZoom=Math.max(1,Math.min(4,expandedZoom*factor));
+
+function zoomExpandedPreview(factor,fromX=expandedScroll.clientWidth/2,fromY=expandedScroll.clientHeight/2,
+    toX=fromX,toY=fromY){
+    const previous=expandedZoom;
+    expandedZoom=Math.max(1,Math.min(4,previous*factor));
+    const scale=expandedZoom/previous;
+    const left=(expandedScroll.scrollLeft+fromX)*scale-toX;
+    const top=(expandedScroll.scrollTop+fromY)*scale-toY;
     expandedImage.style.width=expandedZoom*100+'%';
+    expandedScroll.scrollTo(left,top);
     $('preview-zoom-out').disabled=expandedZoom===1;
     $('preview-zoom-in').disabled=expandedZoom===4;
+}
+
+function touchGeometry(){
+    const [a,b]=previewTouches.values();
+    return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)}:a;
+}
+expandedScroll.addEventListener('pointerdown',event=>{
+    if(event.pointerType!=='touch'||previewTouches.size>=2)return;
+    previewTouches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    expandedScroll.setPointerCapture(event.pointerId);
+});
+expandedScroll.addEventListener('pointermove',event=>{
+    if(!previewTouches.has(event.pointerId))return;
+    const before=touchGeometry();
+    previewTouches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    const after=touchGeometry();
+    if(previewTouches.size===1){
+        expandedScroll.scrollBy(before.x-after.x,before.y-after.y);
+        return;
+    }
+    const box=expandedScroll.getBoundingClientRect();
+    zoomExpandedPreview(after.distance/Math.max(1,before.distance),
+        before.x-box.left,before.y-box.top,after.x-box.left,after.y-box.top);
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+    expandedScroll.addEventListener(event,e=>previewTouches.delete(e.pointerId));
 }
 $('expand-preview').onclick=()=>{
     if($('preview').hidden)return;
     expandedImage.src=$('preview').toDataURL('image/png');
     expandedZoom=1;
-    zoomExpandedPreview(1);
     expandedPreview.showModal();
-    $('expanded-scroll').scrollTo(0,0);
+    zoomExpandedPreview(1);
+    expandedScroll.scrollTo(0,0);
 };
 $('preview-zoom-in').onclick=()=>zoomExpandedPreview(1.5);
 $('preview-zoom-out').onclick=()=>zoomExpandedPreview(1/1.5);
 $('close-expanded-preview').onclick=()=>expandedPreview.close();
-expandedPreview.addEventListener('close',()=>expandedImage.removeAttribute('src'));
+expandedPreview.addEventListener('close',()=>{
+    previewTouches.clear();
+    expandedImage.removeAttribute('src');
+});

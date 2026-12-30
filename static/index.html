@@ -77,9 +77,9 @@
             <button type="button" id="retrywithoutterrain" hidden>Retry without added terrain</button>
           </div>
           <div>
-            <div id="printpanel" hidden><div class="toolbar"><strong>Print preview</strong><span id="summary"></span></div><div class="preview-links"><a id="directpreview" target="_blank" rel="noopener" hidden>Open preview image</a><a id="fullimage" target="_blank" rel="noopener" hidden>Open full-size PNG</a></div><div id="stage"><span id="previewloading" class="map-loading loading-dots" hidden>Rendering preview</span><button type="button" id="expand-preview" aria-label="Expand print preview" title="Expand print preview">Expand</button><div id="printsurface"><canvas id="preview" role="img" aria-label="Printable map preview" hidden></canvas><canvas id="previewdrag" aria-hidden="true" hidden></canvas></div></div><p class="hint">Drag the preview to adjust what will print.</p><p id="coords"></p></div>
+            <div id="printpanel" hidden><div class="toolbar"><strong>Low-resolution preview</strong><span id="summary"></span></div><div class="preview-links"><a id="directpreview" target="_blank" rel="noopener" hidden>Open preview image</a><a id="fullimage" target="_blank" rel="noopener" hidden>Open full-size PNG</a></div><div id="stage"><span id="previewloading" class="map-loading loading-dots" hidden>Rendering preview</span><button type="button" id="expand-preview" aria-label="Expand print preview" title="Expand print preview">Expand</button><div id="printsurface"><canvas id="preview" role="img" aria-label="Printable map preview" hidden></canvas><canvas id="previewdrag" aria-hidden="true" hidden></canvas></div></div><p class="hint">Drag the preview to adjust what will print.</p><p id="coords"></p></div>
             <div class="download-actions">
-              <button type="button" id="preparefiles" hidden>2. Prepare PDF and PNG</button>
+              <p class="hint print-quality-note">This preview is for checking your layout. Generate the print-quality files when you’re ready.</p><button type="button" id="preparefiles" hidden>2. Generate print-quality PDF and PNG</button>
               <div id="exportprogress" role="status" hidden>
                 <progress aria-label="Preparing print files"></progress>
                 <span id="exportstage" class="loading-dots"></span>
@@ -133,7 +133,7 @@
 </details>
 <p class="hint"><a href="https://github.com/mantaspeciukevicius/scaled-mgrs-grid-maps">View project on GitHub</a></p>
 </footer><!--STARTUP_MAP--><dialog id="expanded-preview" aria-label="Expanded print preview">
-  <div class="expanded-tools"><button type="button" id="preview-zoom-out" aria-label="Zoom out">−</button><button type="button" id="preview-zoom-in" aria-label="Zoom in">+</button><button type="button" id="close-expanded-preview">Close</button></div>
-  <div id="expanded-scroll" tabindex="0" aria-label="Scrollable map"><img id="expanded-image" alt="Printable map preview"></div>
+  <div class="expanded-tools"><strong>Map preview</strong><button type="button" id="preview-zoom-out" aria-label="Zoom out">−</button><button type="button" id="preview-zoom-in" aria-label="Zoom in">+</button><button type="button" id="close-expanded-preview">Close</button></div>
+  <div id="expanded-scroll" tabindex="0" aria-label="Map preview. Pinch to zoom or use the zoom buttons."><img id="expanded-image" alt="Low-resolution map preview"></div><small class="hint">Pinch to zoom. Generate print-quality files after closing.</small>
 </dialog>
 </body></html>
