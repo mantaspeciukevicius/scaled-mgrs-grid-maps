@@ -58,7 +58,7 @@ function clearPrintImage() {
     $('directpreview').removeAttribute('href');
 }
 
-async function preview(p=payload()) {
+async function preview(p=payload(), loadingMessage='Rendering preview…') {
     if(p.overlays?.contours){
         $('contours').checked=true;
         p={...p,contours:true};
@@ -67,6 +67,7 @@ async function preview(p=payload()) {
     if(!$('base').value)throw Error('Choose a map source in step 2.');
     if(!$('style').value)throw Error('Choose a print style in step 2.');
     $('printpanel').hidden=false;
+    $('previewloading').textContent=loadingMessage;
     $('previewloading').hidden = false;
     let s;
     try {

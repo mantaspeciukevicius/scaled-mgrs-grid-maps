@@ -233,3 +233,6 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Extend upper-map vector coverage across Lithuania. Publish validated tile revisions atomically and retain the previous revision for rollback.
 - Restore major place and district labels in the upper vector map at overview zooms. Give the capital and cities priority over smaller places.
 - Version the upper-map modules and label assets together so clients load a matching set. Show district labels at the phone overview zoom.
+- Widen the lower print preview on phones and label the Expand control.
+- Show a clear update state after preview dragging and invalidate stale file links and pending exports.
+- Shorten the area instructions and fold the grid-north explanation into map help.

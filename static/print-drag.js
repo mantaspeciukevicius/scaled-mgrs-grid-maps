@@ -90,22 +90,32 @@ printCanvas.onpointerup=e=>{
     const east_fraction=-start.dx/printContext.width;
     const north_fraction=start.dy/printContext.height;
     start=null;
-    if(Math.abs(east_fraction)+Math.abs(north_fraction)<.005){
+    if(busy||Math.abs(east_fraction)+Math.abs(north_fraction)<.005){
         dragCanvas.hidden=true;
         return;
     }
     const previous=last;
     task(async()=>{
+        exportController?.abort();
+        cancelRender(exportJob);
+        clearExportLinks();
+        $('preparefiles').hidden=true;
+        $('directpreview').hidden=true;
+        $('previewloading').textContent='Updating preview…';
+        $('previewloading').hidden=false;
+        $('stage').setAttribute('aria-busy','true');
         try {
             const location=await(await request(`/move/${newAttempt()}`,
                 {...previous,east_fraction,north_fraction},'application/json','/move')).json();
-            await preview({...previous,...location});
+            await preview({...previous,...location},'Updating preview…');
             $('lat').value=location.lat;
             $('lon').value=location.lon;
             showCentre(location.lat,location.lon);
             dragCanvas.hidden=true;
             await workspace(payload());
         }finally{
+            $('stage').removeAttribute('aria-busy');
+            $('previewloading').hidden=true;
             dragCanvas.hidden=true;
         }
     });

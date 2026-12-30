@@ -17,7 +17,7 @@ function syncPreviewAction() {
     prompt.hidden=busy||current;
     prompt.textContent=valid?'Select button 1 to see your map.':'Choose a map source and print style in step 2.';
     const prepare = $('preparefiles');
-    prepare.hidden=!current||!$('download').hidden||!$('exportprogress').hidden;
+    prepare.hidden=busy||!current||!$('download').hidden||!$('exportprogress').hidden;
     prepare.classList.toggle('preview-next', !prepare.hidden && !busy);
 }
 
