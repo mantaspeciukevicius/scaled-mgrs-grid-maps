@@ -224,3 +224,17 @@ New page loads pick up the rollback without restarting the web app.
 Run `node browser_vector_smoke.mjs http://127.0.0.1:8769` with the Chromium
 debugging session running on port 19327 to check V2, PDF export and V1 fallback.
 Use an isolated app instance for the WebGL-disabled test.
+
+### Render admission and temporary downloads
+
+Each client can start up to 12 print renders or 30 viewport renders per minute.
+Status polling, tile requests, and downloads do not consume those quotas.
+Behind a Cloudflare Tunnel, set `MAP_TRUSTED_EDGE_PEER` only to the origin
+peer used by the trusted tunnel and keep that ingress isolated from untrusted
+clients. The application ignores `CF-Connecting-IP` from other peers.
+Leave the setting empty for a direct installation.
+
+A PDF or PNG link grants temporary access to that file. Keep the link
+private if the map location is sensitive. Download tokens are separate
+from diagnostic job IDs and the application logs request paths without
+query strings.

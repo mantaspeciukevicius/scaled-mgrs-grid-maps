@@ -21,4 +21,4 @@ COPY --from=frontend /build/static ./static
 RUN install -d -o 10001 -g 10001 /var/log/map-studio /var/lib/map-exports
 USER 10001:10001
 EXPOSE 8000
-CMD ["uvicorn","api:app","--host","0.0.0.0","--port","8000","--workers","1","--no-access-log"]
+CMD ["uvicorn","api:app","--host","0.0.0.0","--port","8000","--workers","1","--no-access-log","--no-proxy-headers"]

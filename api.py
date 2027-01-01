@@ -21,6 +21,7 @@ from mgrs_lt import encode,decode,format_centre,transform
 from plus_codes import decode_plus_code
 from place_search import load_places, search_places
 from render_jobs import expire_render_jobs, job_router, jobs_lock
+from render_admission import admit_render
 
 from user_error_log import close_error_log, error_log, open_error_log
 from magnetic_model import refresh_magnetic_model
@@ -76,7 +77,15 @@ async def log_request(request:Request,call_next):
     started=time.perf_counter()
     status=500
     try:
-        response=await call_next(request)
+        direct={'/pdf':'print','/preview':'print','/viewport':'viewport'}
+        queue=direct.get(request.url.path.rstrip('/'))
+        try:
+            if queue and request.method in ('GET','POST'):
+                admit_render(request,queue)
+        except HTTPException as error:
+            response=JSONResponse({'detail':error.detail},status_code=error.status_code,headers=error.headers)
+        else:
+            response=await call_next(request)
         status=response.status_code
         response.headers['X-Request-ID']=request_id
         response.headers['Referrer-Policy']='no-referrer'

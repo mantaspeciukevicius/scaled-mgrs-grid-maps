@@ -237,3 +237,4 @@ Preview and export retries reuse the original job while it is retained. Each new
 - Show a clear update state after preview dragging and invalidate stale file links and pending exports.
 - Shorten the area instructions and fold the grid-north explanation into map help.
 - Handle pinch zoom and one-finger panning inside the expanded preview while preserving normal page zoom. Label the preview and print-quality export separately.
+- Limit print and navigation render starts per client while leaving polling and map tiles outside those quotas. Protect export results and direct PDF/PNG links with a separate expiring download token.

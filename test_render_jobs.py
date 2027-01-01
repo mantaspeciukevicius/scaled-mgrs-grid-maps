@@ -9,6 +9,7 @@ import api
 import render_jobs
 
 
+
 def test_print_queue_cancellation_and_parallel_viewport(monkeypatch):
     running = Event()
     release = Event()
@@ -49,20 +50,24 @@ def test_print_queue_cancellation_and_parallel_viewport(monkeypatch):
             assert running.wait(2)
             queued = start('pdf')
             next_jobs = [start('preview')] + [start('pdf') for _ in range(7)]
-            position = lambda job: client.get('/map-render/result/' + job['job']).json()['queue_position']
-            assert 'queue_position' not in client.get('/map-render/result/' + first['job']).json()
+            def poll(job):
+                headers = {'X-Map-Download-Token': job['download_token']} if 'download_token' in job else {}
+                return client.get('/map-render/result/' + job['job'], headers=headers)
+
+            position = lambda job: poll(job).json()['queue_position']
+            assert 'queue_position' not in poll(first).json()
             assert [position(job) for job in [queued, *next_jobs]] == list(range(1, 10))
             assert client.get('/map-render/start/pdf', params={'settings': '{}'}).status_code == 429
             view = start('viewport')
             wait_until(lambda: client.get('/map-render/result/' + view['job']).json().get('state') == 'ready')
             clean(queued)
-            assert client.get('/map-render/result/' + queued['job']).status_code == 404
+            assert poll(queued).status_code == 404
             assert [position(job) for job in next_jobs] == list(range(1, 9))
             for job in next_jobs:
                 clean(job)
             clean(first)
             assert release.wait(2)
-            wait_until(lambda: client.get('/map-render/result/' + first['job']).status_code == 404)
+            wait_until(lambda: poll(first).status_code == 404)
         finally:
             release.set()
 
@@ -89,11 +94,15 @@ def test_export_delivery_and_expiry(monkeypatch):
         'media_type': 'image/png',
         'full_image': True,
         'cleanup_token': b'valid-token',
+        'download_token': 'download-secret',
     }
     monkeypatch.setattr(render_jobs, 'jobs', {job_id: job})
     result = f'/map-render/result/{job_id}'
     files = f'/print-file/{job_id}'
-    with TestClient(api.app) as client:
+    with TestClient(api.app, headers={'X-Map-Download-Token': 'download-secret'}) as client:
+        assert client.get(files + '/map.pdf').status_code == 404
+        assert client.get(files + '/map.pdf?token=wrong-token').status_code == 404
+        assert client.get(result, headers={'X-Map-Download-Token': 'wrong-token'}).status_code == 404
         status = client.get(result).json()
         assert status['state'] == 'ready' and status['parts'] == 2
         assert 0 < status['expires_in'] <= 60
@@ -101,8 +110,8 @@ def test_export_delivery_and_expiry(monkeypatch):
         assert base64.b64decode(client.get(result + '/slice/0/4/retry').json()['data']) == b'xxxx'
         assert client.get(result + '/part/2').status_code == 416
         assert client.get(result + f'/slice/{len(image)}/4/retry').status_code == 416
-        assert client.get(files + '/map.png').content == image
-        attachment = client.get(files + '/map.pdf')
+        assert client.get(files + '/map.png?token=download-secret').content == image
+        attachment = client.get(files + '/map.pdf?token=download-secret')
         assert attachment.content == pdf
         assert attachment.headers['content-disposition'].startswith('attachment')
 
@@ -110,8 +119,8 @@ def test_export_delivery_and_expiry(monkeypatch):
         assert client.get(result).status_code == 200
 
         job['finished'] -= 61
-        assert client.get(files + '/map.pdf').status_code == 404
-        assert client.get(files + '/map.png').status_code == 404
+        assert client.get(files + '/map.pdf?token=download-secret').status_code == 404
+        assert client.get(files + '/map.png?token=download-secret').status_code == 404
         assert client.get(result).status_code == 404
 
 
@@ -199,7 +208,7 @@ def test_five_exports_survive_preview_pressure(monkeypatch, tmp_path):
     def export():
         return render_jobs.store_export(dict(body=image, print_pdf=pdf, status=200,
             full_image=True, media_type='image/png', finished=monotonic(), ttl=900,
-            cleanup_token=b'token'))
+            cleanup_token=b'token', download_token='download-secret'))
     for i in range(5):
         jobs[f'{i:012x}'] = export()
     assert export()['status'] == 507
@@ -210,10 +219,10 @@ def test_five_exports_survive_preview_pressure(monkeypatch, tmp_path):
     with TestClient(api.app) as client:
         def download(key):
             path = f'/print-file/{key}/map.'
-            png = client.get(path+'png')
+            png = client.get(path+'png?token=download-secret')
             assert png.content == image and int(png.headers['content-length']) == len(image)
-            assert client.get(path+'pdf').content == pdf
-            part = client.get(f'/map-render/result/{key}/part/2').json()
+            assert client.get(path+'pdf?token=download-secret').content == pdf
+            part = client.get(f'/map-render/result/{key}/part/2',headers={'X-Map-Download-Token':'download-secret'}).json()
             assert base64.b64decode(part['data']) == image[2*render_jobs.CHUNK_SIZE:]
         with ThreadPoolExecutor(5) as pool:
             list(pool.map(download, list(jobs)*2))

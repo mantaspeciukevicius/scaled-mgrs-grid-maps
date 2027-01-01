@@ -92,7 +92,10 @@ $('preparefiles').onclick = async () => {
     syncPreviewAction();
     try {
         const response = await startRender('exports', settings, '/pdf', undefined, signal);
-        const job = rememberRender(await response.json(), false);
+        const started = await response.json();
+        const job = rememberRender(started, false);
+        const downloadAuth={'X-Map-Download-Token':started.download_token};
+        const downloadQuery=new URLSearchParams({token:started.download_token});
         exportJob = job;
         const deadline = Date.now() + printWaitMs;
         let poll = 0;
@@ -102,7 +105,7 @@ $('preparefiles').onclick = async () => {
             let result;
             try {
                 const status = await request(`/map-render/result/${job}/poll/${++poll}`, undefined,
-                    'application/json', '/pdf', sourceLabels[settings.base || settings.mode], undefined, job, signal);
+                    'application/json', '/pdf', sourceLabels[settings.base || settings.mode], undefined, job, signal, downloadAuth);
                 result = await status.json();
                 blocked = 0;
             } catch (error) {
@@ -114,8 +117,8 @@ $('preparefiles').onclick = async () => {
                     $('exportstatus').textContent = 'Map changed. Update the preview and prepare new files.';
                     return;
                 }
-                $('download').href = $('directpdf').href = `/print-file/${job}/map.pdf`;
-                $('fullimage').href = `/print-file/${job}/map.png`;
+                $('download').href = $('directpdf').href = `/print-file/${job}/map.pdf?${downloadQuery}`;
+                $('fullimage').href = `/print-file/${job}/map.png?${downloadQuery}`;
                 for (const id of ['download','directpdf','fullimage','pdfhint']) $(id).hidden = false;
                 const seconds = result.expires_in ?? 900;
                 const expires = new Date(Date.now() + seconds * 1000);

@@ -11,6 +11,7 @@ from weakref import WeakSet
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from render_admission import admit_render
 from secrets import compare_digest, token_urlsafe
 from typing import Literal
 
@@ -213,6 +214,17 @@ def render_job(job_id,kind,settings,request,render_payload):
 def job_router(parse_job, render_payload):
     router = APIRouter()
 
+    def job_started(job_id,job):
+        payload={'job':job_id,'cleanup_token':job['cleanup_token'].decode()}
+        if job.get('download_token'):
+            payload['download_token']=job['download_token']
+        return JSONResponse(payload,status_code=202,headers={'Cache-Control':'no-store'})
+
+    def authorized(job,token):
+        expected=job.get('download_token')
+        return bool(expected and token and len(token)==len(expected) and token.isascii()
+                    and compare_digest(expected,token))
+
     @router.post('/map-render/cleanup',include_in_schema=False)
     def cleanup_render_jobs(payload:RenderCleanup):
         with jobs_lock:
@@ -245,8 +257,7 @@ def job_router(parse_job, render_payload):
                         continue
                     if existing['submission'] != (kind, settings) or existing['cancel'].is_set():
                         raise HTTPException(409, 'Render request changed or cancelled')
-                    return JSONResponse({'job':existing_id, 'cleanup_token':existing['cleanup_token'].decode()},
-                                        status_code=202, headers={'Cache-Control':'no-store'})
+                    return job_started(existing_id,existing)
             queue = 'viewport' if kind == 'viewport' else 'print'
             limit = 2 if queue == 'viewport' else 10
             if sum(job['queue'] == queue and 'finished' not in job for job in jobs.values()) >= limit:
@@ -254,28 +265,31 @@ def job_router(parse_job, render_payload):
             trim_finished_jobs(reserved_slots=1)
             if len(jobs) >= MAX_JOBS:
                 raise HTTPException(429, 'All map slots are busy. Try again shortly.')
+            admit_render(request,queue)
             cleanup_token=token_urlsafe(24)
             jobs[job_id]={'ttl':PDF_JOB_TTL if kind in ('pdf','png','exports') else JOB_TTL,
                           'stage':'Waiting for renderer','cleanup_token':cleanup_token.encode(),
                           'queue':queue,'category':(kind,parsed.base or parsed.mode,parsed.paper),'cancel':threading.Event()}
+            if kind in ('pdf','png','exports'):
+                jobs[job_id]['download_token']=token_urlsafe(32)
             if key is not None:
                 jobs[job_id].update(request_key=key, submission=(kind, settings))
             worker = viewport_executor if kind == 'viewport' else executor
             jobs[job_id]['future'] = worker.submit(render_job,job_id,kind,parsed,request,render_payload)
-        return JSONResponse({'job':job_id,'cleanup_token':cleanup_token},status_code=202,headers={'Cache-Control':'no-store'})
+            return job_started(job_id,jobs[job_id])
 
 
     @router.get('/map-render/result/{job_id}',include_in_schema=False)
     @router.get('/map-render/result/{job_id}/poll/{poll}',include_in_schema=False)
     @router.get('/map-render/result/{job_id}/part/{part}',include_in_schema=False)
     @router.get('/map-render/result/{job_id}/slice/{offset}/{length}/{attempt}',include_in_schema=False)
-    def render_result(job_id:str,part:int|None=None,poll:int|None=None,
+    def render_result(job_id:str,request:Request,part:int|None=None,poll:int|None=None,
                       offset:int|None=None,length:int|None=None,attempt:str|None=None):
         if len(job_id)!=12 or any(char not in '0123456789abcdef' for char in job_id):
             raise HTTPException(404,'Map job not found')
         with jobs_lock:
             job=live_job(job_id)
-            if job is None:
+            if job is None or (job.get('download_token') and not authorized(job,request.headers.get('X-Map-Download-Token'))):
                 raise HTTPException(404,'Map job expired or not found')
             if 'finished' not in job:
                 result={'state':'pending','stage':job['stage']}
@@ -322,7 +336,7 @@ def job_router(parse_job, render_payload):
     def print_margin(job_id:str):
         with jobs_lock:
             job=live_job(job_id)
-            if not job or not job.get('print_margin'):
+            if not job or job.get('download_token') or not job.get('print_margin'):
                 raise HTTPException(404,'Surrounding print map unavailable')
             body=job['print_margin']
         return Response(body,media_type='image/jpeg',headers={'Cache-Control':'no-store'})
@@ -335,7 +349,7 @@ def job_router(parse_job, render_payload):
 
         with jobs_lock:
             job=live_job(job_id)
-            if not job or not job.get('sheet'):
+            if not job or job.get('download_token') or not job.get('sheet'):
                 raise HTTPException(404,'Print preview expired or not found')
             body=job['body']
             thumbnail_lock=job.setdefault('thumbnail_lock',threading.Lock())
@@ -367,7 +381,9 @@ def job_router(parse_job, render_payload):
         label='PNG' if is_png else 'PDF'
         with jobs_lock:
             job=live_job(job_id)
-            if job and 'finished' not in job:
+            if not job or not authorized(job,request.query_params.get('token')):
+                raise HTTPException(404,f'{label} expired or not found. Generate it again to get a new link.')
+            if 'finished' not in job:
                 return HTMLResponse(
                     '<!doctype html><meta name="viewport" content="width=device-width">'
                     f'<meta http-equiv="refresh" content="3"><title>Preparing {label}</title>'

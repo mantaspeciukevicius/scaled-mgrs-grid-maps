@@ -10,7 +10,7 @@ function client() {
         return elements.get(id);
     };
     const context = vm.createContext({
-        $, window: {addEventListener() {}}, AbortController, AbortSignal,
+        $, window: {addEventListener() {}}, AbortController, AbortSignal, URLSearchParams,
         crypto, Date: class extends Date {static now(){return 0}}, clearTimeout() {},
         setTimeout(callback, ms) {
             if (ms < 600000) {
@@ -34,7 +34,7 @@ for (const kind of ['preview','exports']) {
         const {context,delays,$} = client();
         const positions = [9,5,4,3,2,1,undefined];
         Object.assign(context, {
-            startRender:async()=>Response.json({job:'test'}),
+            startRender:async()=>Response.json({job:'test',download_token:'unit-download-token'}),
             request:async()=>Response.json(positions.length ?
                 {state:'pending',queue_position:positions.shift()} : {state:'ready'}),
             previewIsCurrent:()=>true, clearExportLinks(){}, syncPreviewAction(){},
@@ -44,6 +44,7 @@ for (const kind of ['preview','exports']) {
         } else {
             await $('preparefiles').onclick();
             assert.equal($('download').hidden,false);
+            assert.match($('download').href,/\?token=unit-download-token$/);
         }
         assert.deepEqual(delays,[3000,3000,3000,2250,1500,750,750]);
     });
@@ -82,7 +83,7 @@ for (const kind of ['preview','exports']) {
         const {context,$}=client();
         let starts=0,polls=0;
         Object.assign(context,{
-            startRender:async()=>{starts++;return Response.json({job:'same'});},
+            startRender:async()=>{starts++;return Response.json({job:'same',download_token:'unit-download-token'});},
             request:async path=>{
                 assert.match(path,/result\/same\/poll/);
                 if(++polls<3)throw Object.assign(new Error('network'),{transient:true});
@@ -93,6 +94,7 @@ for (const kind of ['preview','exports']) {
         if(kind==='exports'){
             await $('preparefiles').onclick();
             assert.equal($('download').hidden,false);
+            assert.match($('download').href,/\?token=unit-download-token$/);
         } else {
             assert.equal((await context.renderMap(kind,context.payload())).job,'same');
         }
