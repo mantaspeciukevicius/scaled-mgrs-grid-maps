@@ -23,6 +23,8 @@ Cloudflare may ask you to complete a browser check.
    measure the calibration ruler. A kilometre measures 20 mm at 1:50,000,
    40 mm at 1:25,000 or 100 mm at 1:10,000.
 
+Print-quality PDF and PNG filenames include the print centre coordinates, the selected town when the centre matches it, and a unique export ID. Both formats share the same filename stem.
+
 ### Use a map with GPS
 
 After exporting the print-quality files, select **Use map with GPS**.

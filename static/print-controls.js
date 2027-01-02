@@ -111,6 +111,12 @@ $('gpsmap').addEventListener('click', async event => {
     }
 });
 
+function exportFilename(settings, job, town) {
+    const name = town && Number(settings.lat) === town.lat && Number(settings.lon) === town.lon
+        ? town.name.normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60) : '';
+    return ['map',name,Number(settings.lat).toFixed(6),Number(settings.lon).toFixed(6),job].filter(Boolean).join('_');
+}
+
 let exportController;
 let exportJob;
 
@@ -122,6 +128,7 @@ $('stopexport').onclick = () => {
 $('preparefiles').onclick = async () => {
     if (busy || exportController || !previewIsCurrent()) return;
     const settings = payload();
+    const town = selectedTown;
     const controller = new AbortController();
     const {signal} = controller;
     exportController = controller;
@@ -158,6 +165,9 @@ $('preparefiles').onclick = async () => {
                     $('exportstatus').textContent = 'Map changed. Update the preview and prepare new files.';
                     return;
                 }
+                const filename = exportFilename(settings, job, town);
+                downloadQuery.set('name', filename);
+                $('download').download = filename + '.pdf';
                 $('download').href = $('directpdf').href = `/print-file/${job}/map.pdf?${downloadQuery}`;
                 $('fullimage').href = `/print-file/${job}/map.png?${downloadQuery}`;
                 $('gpsmap').href = `/gps/?from=generator#${job}/${started.download_token}`;

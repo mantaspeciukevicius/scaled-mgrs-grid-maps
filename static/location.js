@@ -1,4 +1,5 @@
 'use strict';
+let selectedTown = null;
 function showCentre(lat,lon,name) {
     const coordinates=`${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}`;
     if(!name&&$('locationstatus').dataset.coordinates===coordinates)return;
@@ -10,6 +11,7 @@ async function selectLocation(result) {
     await workspace({...payload(),lat:result.lat,lon:result.lon});
     $('lat').value=result.lat;
     $('lon').value=result.lon;
+    selectedTown = result.kind && result.name ? {name:result.name,lat:Number(result.lat),lon:Number(result.lon)} : null;
     showCentre(result.lat,result.lon,result.name||result.code);
     $('placematches').hidden=true;
     last=null;

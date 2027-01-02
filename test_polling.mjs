@@ -19,7 +19,7 @@ function client() {
             }
         },
         busy:false, operationController:new AbortController(), exportController:undefined,
-        exportJob:undefined, expiryTimer:undefined, payload:()=>({base:'osm'}),
+        exportJob:undefined, expiryTimer:undefined, selectedTown:null, payload:()=>({base:'osm',lat:54.6872,lon:25.2797}),
         fetch:async()=>new Response('image', {headers:{'Content-Type':'image/jpeg'}}),
         createImageBitmap:async()=>({}),
     });
@@ -44,7 +44,7 @@ for (const kind of ['preview','exports']) {
         } else {
             await $('preparefiles').onclick();
             assert.equal($('download').hidden,false);
-            assert.match($('download').href,/\?token=unit-download-token$/);
+            assert.match($('download').href,/\?token=unit-download-token&name=map_/);
         }
         assert.deepEqual(delays,[3000,3000,3000,2250,1500,750,750]);
     });
@@ -94,7 +94,7 @@ for (const kind of ['preview','exports']) {
         if(kind==='exports'){
             await $('preparefiles').onclick();
             assert.equal($('download').hidden,false);
-            assert.match($('download').href,/\?token=unit-download-token$/);
+            assert.match($('download').href,/\?token=unit-download-token&name=map_/);
         } else {
             assert.equal((await context.renderMap(kind,context.payload())).job,'same');
         }
@@ -102,3 +102,12 @@ for (const kind of ['preview','exports']) {
         assert.equal(polls,3);
     });
 }
+
+ test('export names use selected town, actual coordinates and unique job', () => {
+    const {context} = client();
+    const p={lat:54.6872,lon:25.2797}, town={name:'Šiauliai / test',...p};
+    assert.equal(context.exportFilename(p,'123456789abc',town),'map_Siauliai_test_54.687200_25.279700_123456789abc');
+    assert.equal(context.exportFilename(p,'123456789abc',null),'map_54.687200_25.279700_123456789abc');
+    assert.equal(context.exportFilename({...p,lat:54.7},'123456789abc',town),'map_54.700000_25.279700_123456789abc');
+    assert.notEqual(context.exportFilename(p,'123456789abc',town),context.exportFilename(p,'123456789abd',town));
+ });

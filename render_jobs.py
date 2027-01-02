@@ -402,8 +402,10 @@ def job_router(parse_job, render_payload):
                 raise HTTPException(404,f'{label} expired or not found. Generate it again to get a new link.')
         logger.info('direct %s served id=%s bytes=%s',label,job_id,len(body))
         headers = {'Cache-Control':'no-store', 'Content-Length':str(len(body))}
-        if not is_png:
-            headers['Content-Disposition'] = 'attachment; filename="map.pdf"'
+        name = request.query_params.get('name', '')
+        if not re.fullmatch(r'map_(?:[A-Za-z0-9_]{1,60}_)?[0-9]{2}\.[0-9]{6}_[0-9]{2}\.[0-9]{6}_[a-f0-9]{12}', name) or not name.endswith('_' + job_id):
+            name = 'map'
+        headers['Content-Disposition'] = f'{"inline" if is_png else "attachment"}; filename="{name}{".png" if is_png else ".pdf"}"'
         if isinstance(body, ExportFile):
             return StreamingResponse(body.chunks(), media_type=media_type, headers=headers)
         return Response(body, media_type=media_type, headers=headers)

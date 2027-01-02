@@ -114,6 +114,13 @@ def test_export_delivery_and_expiry(monkeypatch):
         attachment = client.get(files + '/map.pdf?token=download-secret')
         assert attachment.content == pdf
         assert attachment.headers['content-disposition'].startswith('attachment')
+        name = f'map_Vilnius_54.687200_25.279700_{job_id}'
+        for ext, disposition in [('pdf', 'attachment'), ('png', 'inline')]:
+            response = client.get(files + '/map.' + ext, params={'token':'download-secret','name':name})
+            assert response.headers['content-disposition'] == f'{disposition}; filename="{name}.{ext}"'
+        unsafe = client.get(files + '/map.pdf', params={'token':'download-secret','name':'../bad\r\nname'})
+        assert unsafe.headers['content-disposition'] == 'attachment; filename="map.pdf"'
+
 
         assert client.post('/map-render/cleanup', json={'tokens': {job_id: 'wrong-token'}}).status_code == 204
         assert client.get(result).status_code == 200
