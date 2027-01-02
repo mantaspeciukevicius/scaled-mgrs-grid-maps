@@ -224,8 +224,8 @@
     function setTracking(next) {
         tracking = next;
         el('locate').textContent = next ? 'Stop location' : 'Use my location';
-        try { sessionStorage.setItem('mgrs-gps-active', next ? 'yes' : 'no'); } catch {}
-        if (next) startWatch();
+        try { localStorage.setItem('mgrs-gps-active', next ? 'yes' : 'no'); } catch {}
+        if (next) { if (!document.hidden) startWatch(); }
         else {
             stopWatch();
             fix = undefined;
@@ -246,12 +246,17 @@
     window.addEventListener('pageshow', event => {
         if (event.persisted && tracking) startWatch();
     });
+    function persistView() {
+        if (!map || !lastLayout) return;
+        clearTimeout(storeTimer);
+        try { localStorage.setItem('mgrs-gps-view', JSON.stringify(lastLayout)); } catch {}
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) persistView();
+    });
     window.addEventListener('pagehide', () => {
         stopWatch();
-        if (map && lastLayout) {
-            clearTimeout(storeTimer);
-            try { localStorage.setItem('mgrs-gps-view', JSON.stringify(lastLayout)); } catch {}
-        }
+        persistView();
     });
     el('centre').onclick = () => {
         left = viewer.clientWidth / 2 - parseFloat(el('dot').style.left) * scale;
@@ -390,7 +395,7 @@
         }
         el('open').disabled = false;
         try {
-            if (map && sessionStorage.getItem('mgrs-gps-active') === 'yes' &&
+            if (map && (localStorage.getItem('mgrs-gps-active') ?? sessionStorage.getItem('mgrs-gps-active')) === 'yes' &&
                 (await navigator.permissions.query({name:'geolocation'})).state === 'granted')
                 setTracking(true);
         } catch {}
