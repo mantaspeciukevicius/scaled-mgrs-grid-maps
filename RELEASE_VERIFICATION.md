@@ -203,3 +203,21 @@ ran full pytest with that PATH, LD_LIBRARY_PATH and PROJ_DATA: 116 passed,
 Reviewed existing browser_smoke.mjs changes: retain assertions for map-contained
 zoom controls, visible print format and positive navigation distance scale.
 Default browser smoke against production origin passed, including these checks.
+
+### Final production acceptance — stage 6/8 (2027-01-02)
+
+Full Python regression: 116 passed, 511 subtests, no skips or warnings;
+JavaScript: 10 passed. Production HTTP smoke: 18 checks passed, including
+all 12 A3/A4 portrait/landscape calibration PDF combinations at 1:10,000,
+1:25,000 and 1:50,000, page dimensions and grid spacing. Test retries respect
+existing render admission limits. Browser default, restricted preview, imagery,
+Geoportal, GRPK and all-source checks passed; restricted proxy corrected to
+forward authentication/idempotency headers. Pinch and preview UX passed.
+GPS transfer, alternate upload, cancellation, invalid PNG, pending offline
+recovery, saved viewport/tracking, four layouts, independent PROJ position
+accuracy within one PNG pixel, rotation and offline upload passed with fresh
+export fixtures and current confirmation workflow. Vector V2 touch drag,
+preview/PDF export and deliberate WebGL-disabled V1 fallback passed in
+Chromium with Xvfb and software ANGLE; headless EGL initialization failure
+was a test environment limitation. No production application or security
+changes. Temporary test resources retained for stage 7 cleanup.

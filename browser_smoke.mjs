@@ -55,7 +55,9 @@ if (restricted) {
             response.end(cached.body);
             return;
         }
-        const forwarded=http.get(target, incoming => {
+        // Preserve application authentication and idempotency headers through the test proxy.
+        const headers = Object.fromEntries(['x-map-download-token','idempotency-key','x-map-cleanup-token'].filter(name=>request.headers[name]!==undefined).map(name=>[name,request.headers[name]]));
+        const forwarded=http.get(target, {headers}, incoming => {
             if(mapJob){
                 const chunks=[];
                 incoming.on('data',chunk=>chunks.push(chunk));
