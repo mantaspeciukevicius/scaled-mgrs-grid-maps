@@ -22,6 +22,13 @@
     <p id="status" role="status">Opening map…</p>
     <p id="location" role="status"></p>
   </header>
+  <section id="upload-choice" hidden aria-labelledby="upload-title">
+    <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>
+    <h2 id="upload-title">Which map would you like to use?</h2>
+    <p>Select a PNG map previously generated with MGRS Maps LT to start GPS navigation.</p>
+    <button id="upload-start">Upload generated map</button>
+    <p id="upload-error" role="status"></p>
+  </section>
   <section id="generated-choice" hidden aria-labelledby="generated-title">
     <h2 id="generated-title">Use your latest generated map?</h2>
     <p>Open your recently generated map for live GPS navigation and offline use.</p>

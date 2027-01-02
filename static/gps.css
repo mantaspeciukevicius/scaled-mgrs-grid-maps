@@ -40,3 +40,10 @@ p:empty { display: none; }
 #generated-choice button { display: block; width: 100%; margin-top: .5rem; }
 #use-generated { background: #c4ad7e; color: #1c1715; }
 body[data-choosing-map] .controls, body[data-choosing-map] #status, body[data-choosing-map] #location { display: none; }
+
+#upload-choice { margin: 1rem; padding: 1.5rem; border: 1px solid #58453e; border-radius: .6rem; background: #302622; text-align: center; }
+#upload-choice h2 { font-size: 1.15rem; }
+#upload-choice svg { color: #c4ad7e; }
+#upload-start { width: 100%; background: #c4ad7e; color: #1c1715; }
+#upload-error:empty { display: none; }
+body[data-upload-choice] .controls, body[data-upload-choice] #status, body[data-upload-choice] #location { display: none; }

@@ -298,15 +298,27 @@
     };
     viewer.onpointerup = viewer.onpointercancel = viewer.onlostpointercapture = event => points.delete(event.pointerId);
 
-    el('open').onclick = () => el('file').click();
+    function showUploadChoice(message = '') {
+        el('upload-choice').hidden = false;
+        document.body.dataset.uploadChoice = 'yes';
+        el('upload-error').textContent = message;
+    }
+    function hideUploadChoice() {
+        el('upload-choice').hidden = true;
+        delete document.body.dataset.uploadChoice;
+    }
+    el('upload-start').onclick = el('open').onclick = () => el('file').click();
     el('file').onchange = async () => {
         const [file] = el('file').files;
         el('file').value = '';
         if (!file) return;
-        el('open').disabled = true;
-        try { await open(file); }
-        catch (error) { el('status').textContent = error.message; }
-        finally { el('open').disabled = false; }
+        el('open').disabled = el('upload-start').disabled = true;
+        try { await open(file); hideUploadChoice(); }
+        catch (error) {
+            el('status').textContent = error.message;
+            if (!map) showUploadChoice(error.message);
+        }
+        finally { el('open').disabled = el('upload-start').disabled = false; }
     };
 
     async function chooseGenerated(blob) {
@@ -373,8 +385,8 @@
                     await display(stored, true);
                     await ready(true);
                     if (failure) el('status').textContent = failure + ' Showing the saved map.';
-                } else el('status').textContent = failure || 'Open a downloaded PNG or generate a map to get started.';
-            } catch { el('status').textContent = 'The saved map could not be opened.'; }
+                } else showUploadChoice(failure);
+            } catch { showUploadChoice('The saved map could not be opened.'); }
         }
         el('open').disabled = false;
         try {
