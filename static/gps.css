@@ -8,9 +8,9 @@
 body { margin: 0; height: 100dvh; display: flex; flex-direction: column; }
 header { padding: .8rem 1rem; background: #302622; border-bottom: 1px solid #58453e; }
 h1 { font-size: 1.25rem; margin: .35rem 0 .65rem; }
-a { color: #c4ad7e; }
+.return-button { display: inline-flex; align-items: center; text-decoration: none; }
 .controls, .zoom { display: flex; flex-wrap: wrap; gap: .4rem; }
-button {
+button, .return-button {
     min-height: 44px;
     padding: .4rem .65rem;
     border: 1px solid #58453e;
