@@ -6,6 +6,116 @@
     let map, project, imageUrl, fix, watch, watchGeneration = 0, tracking = false;
     let scale = 1, fit = 1, left = 0, top = 0;
     let storeTimer, lastLayout;
+    let compassActive = false, compassHeading = null, compassListener = null;
+    let lastCompassUpdate = -Infinity, compassTimer, lastOrientation, permissionGeneration = 0;
+    const compassButton = el('compass');
+    const compassArrow = el('compass-arrow');
+    // UTM sheets are aligned to grid north, which differs slightly from true north.
+    function gridConvergence(longitude, latitude) {
+        if (!map || !Number.isFinite(longitude) || !Number.isFinite(latitude)) return 0;
+        const centralMeridian = (map.ref.epsg - 32600) * 6 - 183;
+        const radians = Math.PI / 180;
+        return Math.atan(Math.tan((longitude - centralMeridian) * radians) *
+            Math.sin(latitude * radians)) / radians;
+    }
+    function screenAngle() {
+        return Number.isFinite(screen.orientation?.angle) ? screen.orientation.angle :
+            (Number.isFinite(window.orientation) ? window.orientation : 0);
+    }
+    function sensorHeading(event) {
+        const angle = screenAngle();
+        if (Number.isFinite(event.webkitCompassHeading) &&
+            (event.webkitCompassAccuracy === undefined || event.webkitCompassAccuracy >= 0))
+            return (event.webkitCompassHeading + angle + 360) % 360;
+        if (event.absolute !== true || ![event.alpha,event.beta,event.gamma].every(Number.isFinite)) return null;
+        const rad = Math.PI / 180;
+        const [a,b,g,t] = [event.alpha,event.beta,event.gamma,angle].map(v => v * rad);
+        const east = (Math.cos(a)*Math.cos(g)-Math.sin(a)*Math.sin(b)*Math.sin(g))*Math.sin(t)
+            - Math.cos(b)*Math.sin(a)*Math.cos(t);
+        const north = (Math.sin(a)*Math.cos(g)+Math.cos(a)*Math.sin(b)*Math.sin(g))*Math.sin(t)
+            + Math.cos(a)*Math.cos(b)*Math.cos(t);
+        if (Math.hypot(east,north) < 0.1) return null;
+        return (Math.atan2(east,north)/rad + 360) % 360;
+    }
+    function drawCompass() {
+        const shown = compassActive && compassHeading !== null && fix &&
+            !el('position').hidden && Number.isFinite(fix.latitude) && Number.isFinite(fix.longitude);
+        compassArrow.hidden = !shown;
+        if (!shown) return;
+        const bearing = (compassHeading - gridConvergence(fix.longitude, fix.latitude) + 360) % 360;
+        compassArrow.style.transform = `translateX(-50%) rotate(${bearing}deg)`;
+    }
+    function onCompassOrientation(event) {
+        if (!compassActive || document.hidden) return;
+        lastOrientation = event;
+        const bearing = sensorHeading(event);
+        if (bearing === null) return;
+        const now = performance.now();
+        if (now - lastCompassUpdate < 100) return;
+        lastCompassUpdate = now;
+        compassHeading = bearing;
+        clearTimeout(compassTimer);
+        compassTimer = setTimeout(compassUnavailable, 5000);
+        drawCompass();
+        el('compass-status').textContent = `Facing ${Math.round(bearing)}° (device)`;
+    }
+    function compassUnavailable() {
+        compassHeading = null;
+        lastOrientation = null;
+        drawCompass();
+        el('compass-status').textContent = 'Absolute compass reading unavailable.';
+    }
+    function stopCompassListener() {
+        clearTimeout(compassTimer);
+        lastOrientation = null;
+        lastCompassUpdate = -Infinity;
+        if (compassListener) window.removeEventListener(compassListener, onCompassOrientation);
+        compassListener = null;
+        compassHeading = null;
+        drawCompass();
+    }
+    function startCompassListener() {
+        if (!compassActive || document.hidden || !tracking || !map) return;
+        stopCompassListener();
+        compassListener = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+        window.addEventListener(compassListener, onCompassOrientation, {passive: true});
+        el('compass-status').textContent = 'Waiting for an absolute compass reading…';
+        compassTimer = setTimeout(compassUnavailable, 5000);
+    }
+    function setCompass(next) {
+        permissionGeneration++;
+        compassActive = next;
+        compassButton.setAttribute('aria-pressed', String(next));
+        compassButton.textContent = next ? 'Compass on' : 'Compass off';
+        if (next) startCompassListener();
+        else { stopCompassListener(); el('compass-status').textContent = ''; }
+    }
+    compassButton.onclick = async () => {
+        if (compassActive) { setCompass(false); return; }
+        if (!window.isSecureContext || !tracking || !map ||
+            !('DeviceOrientationEvent' in window)) {
+            el('compass-status').textContent = 'Compass sensor unavailable in this browser.';
+            return;
+        }
+        const generation = ++permissionGeneration;
+        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            try {
+                const permission = await DeviceOrientationEvent.requestPermission(true);
+                if (permission !== 'granted') throw Error('denied');
+            } catch {
+                el('compass-status').textContent = 'Compass permission denied or unavailable.';
+                return;
+            }
+        }
+        if (generation === permissionGeneration && tracking) setCompass(true);
+    };
+    function refreshCompassOrientation() {
+        if (!lastOrientation) return;
+        lastCompassUpdate = -Infinity;
+        onCompassOrientation(lastOrientation);
+    }
+    window.addEventListener('orientationchange', refreshCompassOrientation);
+    screen.orientation?.addEventListener?.('change', refreshCompassOrientation);
 
     // Both exported and imported files go through the same bounds and dimension checks.
     async function readMap(blob) {
@@ -155,6 +265,8 @@
         layout(view || {});
         if (!restore) saveView();
         drawPosition();
+        compassButton.disabled = !tracking;
+        if (compassActive) startCompassListener();
     }
 
     async function ready(available) {
@@ -172,7 +284,7 @@
     }
 
     function drawPosition() {
-        if (!map || !fix) return;
+        if (!map || !fix) { drawCompass(); return; }
         const {longitude, latitude, accuracy} = fix;
         const [easting, northing] = project.forward([longitude, latitude]);
         const [west, south, east, north] = map.ref.bounds;
@@ -181,7 +293,7 @@
         el('position').hidden = !inside;
         el('centre').disabled = !inside;
         el('location').textContent = inside ? `Location accuracy ±${Math.round(accuracy)} m` : 'You are outside this map.';
-        if (!inside) return;
+        if (!inside) { drawCompass(); return; }
         const px = x + (easting - west) / (east - west) * width;
         const py = y + (north - northing) / (north - south) * height;
         for (const id of ['dot', 'accuracy']) {
@@ -190,6 +302,7 @@
         }
         el('accuracy').style.width = Math.min(width * 2, 2 * accuracy * width / (east - west)) + 'px';
         el('accuracy').style.height = Math.min(height * 2, 2 * accuracy * height / (north - south)) + 'px';
+        drawCompass();
     }
 
     function stopWatch() {
@@ -229,6 +342,8 @@
 
     function setTracking(next) {
         tracking = next;
+        compassButton.disabled = !next;
+        if (!next) setCompass(false);
         el('locate').textContent = next ? 'Stop location' : 'Use my location';
         try { localStorage.setItem('mgrs-gps-active', next ? 'yes' : 'no'); } catch {}
         if (next) { if (!document.hidden) startWatch(); }
@@ -237,6 +352,7 @@
             fix = undefined;
             el('position').hidden = true;
             el('centre').disabled = true;
+            drawCompass();
         }
     }
 
@@ -246,11 +362,11 @@
     };
     document.addEventListener('visibilitychange', () => {
         if (!tracking) return;
-        if (document.hidden) stopWatch();
-        else startWatch();
+        if (document.hidden) { stopWatch(); stopCompassListener(); }
+        else { startWatch(); if (compassActive) startCompassListener(); }
     });
     window.addEventListener('pageshow', event => {
-        if (event.persisted && tracking) startWatch();
+        if (event.persisted && tracking) { startWatch(); if (compassActive) startCompassListener(); }
     });
     function persistView() {
         if (!map || !lastLayout) return;
@@ -262,6 +378,7 @@
     });
     window.addEventListener('pagehide', () => {
         stopWatch();
+        stopCompassListener();
         persistView();
     });
     el('centre').onclick = () => {

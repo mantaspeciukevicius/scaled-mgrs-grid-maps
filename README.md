@@ -278,3 +278,7 @@ A PDF or PNG link grants temporary access to that file. Keep the link
 private if the map location is sensitive. Download tokens are separate
 from diagnostic job IDs and the application logs request paths without
 query strings.
+
+### Device compass
+
+With a map open and GPS location enabled, select **Compass off** to enable the optional device heading indicator. It uses absolute orientation readings, not GPS movement, and stops listening when location is stopped or the page is hidden. Unsupported or stale readings hide the arrow. Sensor accuracy depends on the device and calibration; physical-device verification remains pending.

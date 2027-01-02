@@ -29,7 +29,9 @@ p:empty { display: none; }
 #position { position: absolute; inset: 0; pointer-events: none; }
 #dot, #accuracy { position: absolute; border-radius: 50%; }
 #accuracy { background: #338cff42; border: 1px solid #338cff; transform: translate(-50%, -50%); }
-#dot { width: 16px; height: 16px; background: #0965ec; border: 3px solid white; box-shadow: 0 0 3px black; }
+#dot { width: 16px; height: 16px; background: #0965ec; border: 3px solid white; box-shadow: 0 0 3px black; overflow: visible; }
+#compass-arrow { position: absolute; width: 0; height: 0; left: 50%; top: -19px; transform: translateX(-50%); transform-origin: 50% 27px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #e86c36; filter: drop-shadow(0 1px 2px #111); }
+#compass[aria-pressed="true"] { background: #c4ad7e; color: #1c1715; }
 .zoom { position: absolute; bottom: .7rem; right: .7rem; }
 .zoom button { min-width: 44px; }
 
