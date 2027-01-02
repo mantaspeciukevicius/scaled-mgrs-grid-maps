@@ -70,6 +70,47 @@ $('settings').addEventListener('change',event=>{
     }
 });
 
+// Store the exact exported PNG separately from the active navigation map.
+$('gpsmap').addEventListener('click', async event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    const link = $('gpsmap');
+    const destination = link.href;
+    const job = new URL(destination).hash.slice(1).split('/')[0];
+    if (!/^[a-f0-9]{12}$/.test(job)) return;
+    event.preventDefault();
+    if (link.dataset.transferring) return;
+    link.dataset.transferring = 'yes';
+    const original = link.textContent;
+    link.textContent = 'Opening GPS map…';
+    let db;
+    try {
+        const response = await fetch($('fullimage').href, {signal: AbortSignal.timeout(60000)});
+        if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png')
+            throw Error('Map unavailable');
+        const blob = await response.blob();
+        if (blob.size > 64 * 1024 * 1024) throw Error('Map too large');
+        await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(Error('Storage timed out')), 10000);
+            const request = indexedDB.open('mgrs-gps', 1);
+            request.onupgradeneeded = () => request.result.createObjectStore('maps');
+            request.onerror = request.onblocked = () => { clearTimeout(timer); reject(Error('Storage unavailable')); };
+            request.onsuccess = () => {
+                db = request.result;
+                const tx = db.transaction('maps', 'readwrite');
+                tx.objectStore('maps').put({job, blob}, 'generated');
+                tx.oncomplete = () => { clearTimeout(timer); resolve(); };
+                tx.onabort = tx.onerror = () => { clearTimeout(timer); reject(Error('Storage unavailable')); };
+            };
+        });
+    } catch { /* The viewer retains its authenticated export fallback. */ }
+    finally {
+        db?.close();
+        delete link.dataset.transferring;
+        link.textContent = original;
+        location.assign(destination);
+    }
+});
+
 let exportController;
 let exportJob;
 

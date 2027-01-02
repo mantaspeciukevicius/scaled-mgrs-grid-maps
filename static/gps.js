@@ -59,12 +59,12 @@
         request.onblocked = () => reject(Error('Map storage is blocked by another tab.'));
     });
     database.catch(() => {}); // The viewer still works if browser storage is unavailable.
-    async function savedMap(next) {
+    async function savedMap(next, key = 'latest') {
         const db = await bounded(database, 'Map storage did not open.');
         return bounded(new Promise((resolve, reject) => {
             const transaction = db.transaction('maps', next ? 'readwrite' : 'readonly');
             const store = transaction.objectStore('maps');
-            const request = next ? store.put(next, 'latest') : store.get('latest');
+            const request = next ? store.put(next, key) : store.get(key);
             transaction.oncomplete = () => resolve(request.result);
             transaction.onabort = () => reject(transaction.error);
             transaction.onerror = () => reject(transaction.error);
@@ -319,12 +319,17 @@
         document.body.dataset.entryExport = exported ? 'available' : 'none';
         if (exported) {
             try {
-                const response = await fetch(`/print-file/${exported[1]}/map.png?token=${exported[2]}`, {
-                    signal: AbortSignal.timeout(60000),
-                });
-                if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png')
-                    throw Error('The new map is unavailable or has expired.');
-                await open(await response.blob());
+                const generated = await savedMap(undefined, 'generated').catch(() => null);
+                if (generated?.job === exported[1] && generated.blob instanceof Blob) {
+                    await open(generated.blob);
+                } else {
+                    const response = await fetch(`/print-file/${exported[1]}/map.png?token=${exported[2]}`, {
+                        signal: AbortSignal.timeout(60000),
+                    });
+                    if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png')
+                        throw Error('The new map is unavailable or has expired.');
+                    await open(await response.blob());
+                }
             } catch { failure = 'The new map could not be opened.'; }
             finally {
                 // Keep the token through an interrupted load, then remove it from this history entry.
