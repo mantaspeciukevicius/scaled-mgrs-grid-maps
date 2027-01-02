@@ -44,27 +44,41 @@
         throw Error('This PNG has no map coordinates. Generate a new PNG in the map tool.');
     }
 
+    function bounded(promise, message, ms = 10000) {
+        let timer;
+        return Promise.race([promise, new Promise((_, reject) => {
+            timer = setTimeout(() => reject(Error(message)), ms);
+        })]).finally(() => clearTimeout(timer));
+    }
+
     const database = new Promise((resolve, reject) => {
         const request = indexedDB.open('mgrs-gps', 1);
         request.onupgradeneeded = () => request.result.createObjectStore('maps');
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(Error('Map storage is blocked by another tab.'));
     });
     database.catch(() => {}); // The viewer still works if browser storage is unavailable.
     async function savedMap(next) {
-        const db = await database;
-        return new Promise((resolve, reject) => {
+        const db = await bounded(database, 'Map storage did not open.');
+        return bounded(new Promise((resolve, reject) => {
             const transaction = db.transaction('maps', next ? 'readwrite' : 'readonly');
             const store = transaction.objectStore('maps');
             const request = next ? store.put(next, 'latest') : store.get('latest');
             transaction.oncomplete = () => resolve(request.result);
             transaction.onabort = () => reject(transaction.error);
-        });
+            transaction.onerror = () => reject(transaction.error);
+        }), 'Map storage did not respond.');
     }
 
     const offline = 'serviceWorker' in navigator ? (async () => {
-        await navigator.serviceWorker.register('/gps/sw.js');
-        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) {
+            await navigator.serviceWorker.register('/gps/sw.js');
+            await navigator.serviceWorker.ready;
+        } else {
+            // An offline launch must not wait for a network update check.
+            navigator.serviceWorker.register('/gps/sw.js').catch(() => {});
+        }
         return Boolean(await caches.match('/gps/', {cacheName: (await caches.keys()).find(key => key.startsWith('mgrs-gps-'))}));
     })().catch(() => false) : Promise.resolve(false);
 
@@ -118,7 +132,7 @@
         const url = URL.createObjectURL(next.blob);
         const decoder = new Image();
         decoder.src = url;
-        try { await decoder.decode(); }
+        try { await bounded(decoder.decode(), 'PNG decoding timed out.', 20000); }
         catch { URL.revokeObjectURL(url); throw Error('This PNG could not be decoded.'); }
         clearTimeout(storeTimer);
         if (imageUrl) URL.revokeObjectURL(imageUrl);
