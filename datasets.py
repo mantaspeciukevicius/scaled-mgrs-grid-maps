@@ -125,6 +125,7 @@ def draw_vectors(g,sources):
         'road': ('#fff0bb', .42),
         'track': ('#765137', .26),
         'water': ('#397cab', .28),
+        'parcel_boundary': ('#9b2860', .20),
         'forest_line': ('#476843', .22),
     }
     for spec in sources:
@@ -146,6 +147,8 @@ def draw_vectors(g,sources):
                 color, width = line_styles.get(k, ('#756d63', .25))
                 if k == 'road':
                     d.line(pts, fill='#816c55', width=max(stroke(.68), stroke(width)+2))
+                if k == 'parcel_boundary':
+                    d.line(pts, fill='#fff4f8', width=stroke(.40))
                 d.line(pts, fill=color, width=stroke(width))
             elif geom.geom_type == 'Point' and name:
                 labels.append((True, 0, name, px(geom.x, geom.y)))

@@ -80,8 +80,8 @@ def test_overlay_compatibility_catalog():
     rules = {b['id']: set(b['compatible_overlays']) for b in catalog['bases']}
     terrain = {'contours', 'hillshade', 'compartments'}
     assert rules == {
-        'topo': set(), 'detail': terrain, 'grpk_local': terrain,
-        'osm': terrain | {'forest_lines', 'forest_boundaries', 'wetlands'},
+        'topo': {'parcels'}, 'detail': terrain | {'parcels'}, 'grpk_local': terrain | {'parcels'},
+        'osm': terrain | {'forest_lines', 'forest_boundaries', 'wetlands', 'parcels'},
         'aerial': set(OVERLAY_ORDER), 'blank': set(OVERLAY_ORDER),
     }
     for base in catalog['bases']:

@@ -126,15 +126,15 @@ def parse_settings(model,settings):
 BASES_WITH_CONTOURS = frozenset({'topo'})
 LOCAL_BASES={'osm':'osm','grpk_local':'grpk'}
 OVERLAY_ORDER=('grpk','osm','forest','wetlands','compartments','water','hillshade',
-               'contours','buildings','roads','tracks','forest_boundaries','forest_lines','names')
+               'contours','buildings','roads','tracks','forest_boundaries','forest_lines','parcels','names')
 # Compatibility policy, independent of provider availability. Exposed to the UI
 # now; selection and rendering enforcement are introduced in stages 3 and 4.
 OVERLAY_COMPATIBILITY = {
-    'topo': frozenset(),
-    'detail': frozenset({'contours', 'hillshade', 'compartments'}),
-    'grpk_local': frozenset({'contours', 'hillshade', 'compartments'}),
+    'topo': frozenset({'parcels'}),
+    'detail': frozenset({'contours', 'hillshade', 'compartments', 'parcels'}),
+    'grpk_local': frozenset({'contours', 'hillshade', 'compartments', 'parcels'}),
     'osm': frozenset({'contours', 'hillshade', 'compartments', 'forest_lines',
-                      'forest_boundaries', 'wetlands'}),
+                      'forest_boundaries', 'wetlands', 'parcels'}),
     'aerial': frozenset(OVERLAY_ORDER),
     'blank': frozenset(OVERLAY_ORDER),
 }
@@ -154,7 +154,7 @@ class Sheet(BaseModel):
     scale:Literal[25000,50000]=25000
     mode:Literal['calibration','local','aerial','topo','detail','hybrid']='calibration'
     base:Literal['blank','aerial','aerial2','topo','detail','osm','grpk_local']|None=None
-    overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments','forest_boundaries','forest_lines'],float]=Field(default_factory=dict)
+    overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments','forest_boundaries','forest_lines','parcels'],float]=Field(default_factory=dict)
     grid:bool=True
     contours:bool=False
     interval:Literal[5,10,20]=10
@@ -174,7 +174,15 @@ def config():
     if not p:return {}
     stat=Path(p).stat()
     signature=(stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
-    return json.loads(_read_config(p,signature))
+    settings=json.loads(_read_config(p,signature))
+    parcels=os.getenv('MAP_PARCELS')
+    if parcels and Path(parcels).is_file():
+        settings.setdefault('vector_groups',{})['parcels']=[
+            {'path':parcels,'layer':'parcel_boundaries','kind':'parcel_boundary'}]
+        settings.setdefault('group_attribution',{})['parcels']=(
+            'Parcel boundaries: Centre of Registers / SSVA INSPIRE (CC BY 4.0, adapted) '
+            'https://data.gov.lt/datasets/3575/')
+    return settings
 def geom(s,dpi=300,*,require_single_zone=False):
     try:return geometry(s.lat,s.lon,s.paper,s.landscape,s.scale,dpi,require_single_zone=require_single_zone)
     except ValueError as e:raise HTTPException(422,str(e)) from e

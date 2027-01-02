@@ -1,5 +1,10 @@
 # Development changelog
 
+## Cadastral parcel overlay
+
+- Add optional Lithuanian parcel boundaries with adjustable opacity for print previews and PDF and PNG exports.
+- Import the official INSPIRE archive into an indexed GeoPackage and add dataset attribution to exports.
+
 ## Recoverable map generation failures
 
 - Retry an interrupted Geoportal read once, keeping the original tile extent and dimensions. Honour access denials, rate limits and Retry-After.

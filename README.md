@@ -57,6 +57,24 @@ requires a separate address dataset.
 
 </details>
 
+### Cadastral parcel boundaries
+
+Select **Žemės sklypai** under **Custom overlays** to show registered parcel
+boundaries on the print preview and exported PDF and PNG. Adjust the opacity
+there. The overlay uses geometry from Registrų centras and SSVA, published as
+[INSPIRE Cadastral Parcels](https://data.gov.lt/datasets/3575/) under CC BY 4.0.
+Use the boundaries for map reference and consult the official cadastre for
+legal boundary information.
+
+For self-hosting, download the GML archive linked from the dataset listing and
+run `python scripts/import-parcel-boundaries.py source.zip boundaries.gpkg`
+in the application environment. Place the resulting GeoPackage at
+`parcels/boundaries.gpkg` under the mounted data directory or set `MAP_PARCELS`
+to its container path. The import retains boundary geometry and builds a
+spatial index. Refresh the local file by running the same import on a newer
+source archive.
+
+
 ## Run locally
 
 Copy `.env.example` to `.env`, set the configuration and data paths, and start
