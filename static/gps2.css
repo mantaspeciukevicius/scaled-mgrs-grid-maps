@@ -1,0 +1,79 @@
+:root {
+    color-scheme: dark;
+    font: 16px system-ui, sans-serif;
+    background: #1c1715;
+    color: #e8e1d9;
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column; }
+header { padding: .8rem 1rem; background: #302622; border-bottom: 1px solid #58453e; }
+h1 { font-size: 1.25rem; margin: .35rem 0 .65rem; }
+.return-button { display: inline-flex; align-items: center; text-decoration: none; }
+.controls, .zoom { display: flex; flex-wrap: wrap; gap: .4rem; }
+button, .return-button {
+    min-height: 44px;
+    padding: .4rem .65rem;
+    border: 1px solid #58453e;
+    border-radius: .4rem;
+    background: #42332d;
+    color: inherit;
+    font: inherit;
+}
+button:disabled { opacity: .5; }
+#locate:not(:disabled) { background: #c4ad7e; color: #1c1715; }
+p { margin: .4rem 0 0; color: #b6a69a; }
+p:empty { display: none; }
+#viewer { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+#sheet { position: absolute; transform-origin: 0 0; }
+#image { display: block; user-select: none; }
+#position { position: absolute; inset: 0; pointer-events: none; }
+#dot, #accuracy { position: absolute; border-radius: 50%; }
+#accuracy { background: #338cff42; border: 1px solid #338cff; transform: translate(-50%, -50%); }
+#dot { width: 16px; height: 16px; background: #0965ec; border: 3px solid white; box-shadow: 0 0 3px black; overflow: visible; }
+#compass-arrow { position: absolute; width: 0; height: 0; left: 50%; top: -19px; transform: translateX(-50%); transform-origin: 50% 27px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 14px solid #e86c36; filter: drop-shadow(0 1px 2px #111); }
+#compass[aria-pressed="true"] { background: #c4ad7e; color: #1c1715; }
+.zoom { position: absolute; bottom: .7rem; right: .7rem; }
+.zoom button { min-width: 44px; }
+
+#generated-choice { margin: 1rem; padding: 1rem; border: 1px solid #58453e; border-radius: .6rem; background: #302622; }
+#generated-choice h2 { font-size: 1.15rem; margin: 0; }
+.generated-preview { display: flex; align-items: center; gap: .8rem; margin: 1rem 0; }
+#generated-thumbnail { width: 84px; height: 110px; object-fit: contain; }
+#generated-choice button { display: block; width: 100%; margin-top: .5rem; }
+#use-generated { background: #c4ad7e; color: #1c1715; }
+body[data-choosing-map] .controls, body[data-choosing-map] #status, body[data-choosing-map] #location { display: none; }
+
+#upload-choice { margin: 1rem; padding: 1.5rem; border: 1px solid #58453e; border-radius: .6rem; background: #302622; text-align: center; }
+#upload-choice h2 { font-size: 1.15rem; }
+#upload-choice svg { color: #c4ad7e; }
+#upload-start { width: 100%; background: #c4ad7e; color: #1c1715; }
+#upload-error:empty { display: none; }
+body[data-upload-choice] .controls, body[data-upload-choice] #status, body[data-upload-choice] #location { display: none; }
+
+[hidden] { display: none !important; }
+body:not([data-map-ready]) .controls { display: none; }
+header { flex-shrink: 0; }
+#generated-choice, #upload-choice { width: calc(100% - 2rem); max-width: 32rem; align-self: center; overflow-y: auto; }
+#generated-thumbnail { max-width: 35%; }
+button, .return-button { touch-action: manipulation; }
+button:focus-visible, .return-button:focus-visible { outline: 2px solid #c4ad7e; outline-offset: 2px; }
+body[data-map-ready] header { padding: .4rem .65rem; }
+body[data-map-ready] h1 { margin: .25rem 0; font-size: 1.1rem; }
+body[data-map-ready] .controls { gap: .3rem; }
+body[data-map-ready] #status, body[data-map-ready] #location { font-size: .85rem; margin-top: .2rem; }
+@media (max-width: 480px) {
+    body[data-map-ready] .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body[data-map-ready] #open { grid-column: 1 / -1; }
+    .controls button { font-size: .9rem; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    body[data-map-ready] header { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+    body[data-map-ready] h1 { display: none; }
+    body[data-map-ready] .controls { display: flex; }
+    body[data-map-ready] #status, body[data-map-ready] #location { margin: 0; }
+}
+
+@keyframes location-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
+@media (prefers-reduced-motion: no-preference) {
+    #locate:not(:disabled):not([aria-pressed="true"]) { animation: location-pulse 4s ease-in-out infinite; }
+}

@@ -541,6 +541,22 @@ def gps_worker():
                     media_type='text/javascript', headers={'Cache-Control': 'no-cache'})
 
 
+@app.get('/gps2/', include_in_schema=False)
+def gps2_viewer():
+    html = (Path(__file__).parent / 'static/gps2.html').read_text(encoding='utf-8')
+    for asset in ('gps2.js', 'gps2.css', 'gps-projection.js'):
+        html = html.replace('/static/' + asset, '/static/' + asset + '?v=' + frontend_revision())
+    return Response(html, media_type='text/html',
+                    headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
+
+
+@app.get('/gps2/sw.js', include_in_schema=False)
+def gps2_worker():
+    script = (Path(__file__).parent / 'static/gps2-sw.js').read_text(encoding='utf-8')
+    return Response(script.replace('__GPS_REVISION__', frontend_revision()),
+                    media_type='text/javascript', headers={'Cache-Control': 'no-cache'})
+
+
 @app.get('/',include_in_schema=False)
 def home(request: Request):
     html=(Path(__file__).parent/'static/index.html').read_text(encoding='utf-8')
