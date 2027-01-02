@@ -345,6 +345,7 @@
         compassButton.disabled = !next;
         if (!next) setCompass(false);
         el('locate').textContent = next ? 'Stop location' : 'Use my location';
+        el('locate').setAttribute('aria-pressed', String(next));
         try { localStorage.setItem('mgrs-gps-active', next ? 'yes' : 'no'); } catch {}
         if (next) { if (!document.hidden) startWatch(); }
         else {

@@ -72,3 +72,8 @@ body[data-map-ready] #status, body[data-map-ready] #location { font-size: .85rem
     body[data-map-ready] .controls { display: flex; }
     body[data-map-ready] #status, body[data-map-ready] #location { margin: 0; }
 }
+
+@keyframes location-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
+@media (prefers-reduced-motion: no-preference) {
+    #locate:not(:disabled):not([aria-pressed="true"]) { animation: location-pulse 4s ease-in-out infinite; }
+}
