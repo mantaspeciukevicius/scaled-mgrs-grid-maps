@@ -157,3 +157,49 @@ portrait/landscape layout, offline import and pending-map recovery.
 Samsung A55 / Brave: saved map, layout, exact viewport, offline reload,
 live GPS acquisition and reacquisition after offline reload passed.
 Offline network emulation was removed after testing.
+
+### Final production acceptance — stage 1/8 (2027-01-02)
+
+PASS: Samsung A55 Brave loaded both public URLs through Cloudflare after initial verification. Generator v0.17.0; GPS viewer Available offline. Both local endpoints HTTP 200; health ok. Scripted public curl HTTP 403, TLS verification successful. No security settings changed. Stage 2 pending.
+
+### Final production acceptance — stage 2/8 (2027-01-02)
+
+PASS: public generator in Samsung A55 Brave generated a real preview and
+print-quality export, transferred the PNG to GPS viewer, displayed the
+thumbnail and choice, retained the choice on simulated file-picker cancel,
+and activated/saved the generated map. A valid alternative PNG supplied
+through browser file-input automation loaded; a PNG without map coordinates
+was rejected; reload restored the saved map. All these assertions passed.
+Native Android file-picker selection remains a physical stage 3 check;
+CDP path-based upload failed with a file permission error, while supplying
+actual PNG bytes through the file input passed. No application changes.
+
+### Final production acceptance — stage 3/8 (2027-01-02)
+
+PASS: actual Samsung A55 Brave public GPS viewer acquired live GPS
+(reported accuracy +/-9 m), zoomed in/out, rotated to landscape and back
+using Android display settings, and reacquired live GPS after offline reload
+using browser network emulation. Network and rotation settings restored.
+Native Android photo picker selected the test PNG and returned to Available
+offline. IndexedDB contained the exact 471054-byte PNG with SHA-256
+722adebffd107ff8c053c8de86839d41aed27bd765c4c5f33e0baeec440d9867,
+matching the original. No application changes.
+
+### Final production acceptance — stage 4/8 (2027-01-02)
+
+Resolved Starlette 1.11.2 TestClient deprecation by pinning httpx2 2.18.4,
+httpcore2 2.18.4 and truststore 0.10.5 in requirements-test.txt only.
+Existing runtime httpx and runtime lock unchanged. Dependency resolution
+and pip check passed. Full pytest with StarletteDeprecationWarning treated
+as an error: 115 passed, 1 skipped, 259 subtests passed, zero warnings.
+The existing skipped test is reserved for stage 5 review.
+
+### Final production acceptance — stage 5/8 (2027-01-02)
+
+The skipped test required PROJ CLI cs2cs. Extracted Ubuntu proj-bin 9.7.1
+and required libraries/data into /tmp/mgrs-stage5-proj without system changes;
+ran full pytest with that PATH, LD_LIBRARY_PATH and PROJ_DATA: 116 passed,
+511 subtests passed, zero skips or warnings. Documented proj-bin prerequisite.
+Reviewed existing browser_smoke.mjs changes: retain assertions for map-contained
+zoom controls, visible print format and positive navigation distance scale.
+Default browser smoke against production origin passed, including these checks.

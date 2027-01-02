@@ -1,3 +1,8 @@
 -r requirements.txt
 pytest==9.2.0
 mgrs==1.7.1
+
+# Starlette TestClient transport (test-only).
+httpx2==2.18.4
+httpcore2==2.18.4
+truststore==0.10.5

@@ -455,6 +455,9 @@ const check = await command('Runtime.evaluate',{awaitPromise:true,returnByValue:
         await ready();
         return 'PASS local GRPK preview and overlay compatibility across all available bases';
     }
+    assert(el('viewport').contains(el('zoomin')) && el('viewport').contains(el('zoomout')),'Zoom controls outside map');
+    assert(!el('nav-print-info').hidden && el('nav-print-info').textContent.includes(el('paper').value),'Missing print format');
+    assert(!el('nav-scale').hidden && parseFloat(el('nav-scale-line').style.width)>0,'Missing navigation distance scale');
     const before = viewLast.zoom;
     const scale=el('scale').value;
     el('zoomin').click();

@@ -189,7 +189,9 @@ python validate_geoportal_print.py
 ```
 
 Run the live Geoportal check with an approved local configuration. The test requirements include the independent `mgrs` implementation. Browser tests use an
-isolated Chromium session on CDP port 19322. The
+isolated Chromium session on CDP port 19322. Install the PROJ command-line
+utilities (`proj-bin` on Debian/Ubuntu) for the independent `cs2cs` accuracy
+check. Full release acceptance requires this check to run, not skip. The
 `--restricted-preview` option in `browser_smoke.mjs` tests delivery through
 a proxy that blocks binary map responses.
 
