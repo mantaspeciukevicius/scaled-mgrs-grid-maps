@@ -233,3 +233,16 @@ map-print-studio-maps:pre-gps-20270102 (5a721e101ed4), shared map data,
 production export and error-log volumes. Production container ID unchanged
 (043659e2c02c), healthy, version 0.17.0; origin / and /gps/ HTTP 200.
 Cloudflared remained running. No global Docker prune or production restart.
+
+### Final production acceptance — stage 8/8 (2027-01-02)
+
+Release closure: stages 1–7 accepted; production version 0.17.0 healthy,
+Cloudflare tunnel running, origin generator, GPS viewer and health HTTP 200.
+Public TLS certificate verification succeeds; non-browser curl receives HTTP
+403 from Cloudflare, consistent with stage 1. Actual public Samsung Brave
+browser acceptance was completed in stages 1–3; no security settings changed.
+Final changes since deployed main are documentation and test-only files;
+no production rebuild or restart required. Publish acceptance commits to
+both main and gps-viewer-candidate by fast-forward only. Multiple offline
+maps and installable PWA remain deferred. Preserve existing /gps/ URL and
+pre-GPS rollback image. Acceptance evidence archived on LarkBox.
