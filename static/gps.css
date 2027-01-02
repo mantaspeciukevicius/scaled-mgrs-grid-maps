@@ -47,3 +47,26 @@ body[data-choosing-map] .controls, body[data-choosing-map] #status, body[data-ch
 #upload-start { width: 100%; background: #c4ad7e; color: #1c1715; }
 #upload-error:empty { display: none; }
 body[data-upload-choice] .controls, body[data-upload-choice] #status, body[data-upload-choice] #location { display: none; }
+
+[hidden] { display: none !important; }
+body:not([data-map-ready]) .controls { display: none; }
+header { flex-shrink: 0; }
+#generated-choice, #upload-choice { width: calc(100% - 2rem); max-width: 32rem; align-self: center; overflow-y: auto; }
+#generated-thumbnail { max-width: 35%; }
+button, .return-button { touch-action: manipulation; }
+button:focus-visible, .return-button:focus-visible { outline: 2px solid #c4ad7e; outline-offset: 2px; }
+body[data-map-ready] header { padding: .4rem .65rem; }
+body[data-map-ready] h1 { margin: .25rem 0; font-size: 1.1rem; }
+body[data-map-ready] .controls { gap: .3rem; }
+body[data-map-ready] #status, body[data-map-ready] #location { font-size: .85rem; margin-top: .2rem; }
+@media (max-width: 480px) {
+    body[data-map-ready] .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body[data-map-ready] #open { grid-column: 1 / -1; }
+    .controls button { font-size: .9rem; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    body[data-map-ready] header { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+    body[data-map-ready] h1 { display: none; }
+    body[data-map-ready] .controls { display: flex; }
+    body[data-map-ready] #status, body[data-map-ready] #location { margin: 0; }
+}

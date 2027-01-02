@@ -143,6 +143,7 @@
         el('image').width = map.width;
         el('image').height = map.height;
         viewer.hidden = false;
+        document.body.dataset.mapReady = 'yes';
         el('locate').disabled = false;
         let view;
         try { if (restore) view = JSON.parse(localStorage.getItem('mgrs-gps-view')); } catch {}
