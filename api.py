@@ -151,7 +151,7 @@ class Sheet(BaseModel):
     lon:float=Field(25.2797,ge=18,lt=30)
     paper:Literal['A4','A3']='A4'
     landscape:bool=True
-    scale:Literal[25000,50000]=25000
+    scale:Literal[10000,25000,50000]=25000
     mode:Literal['calibration','local','aerial','topo','detail','hybrid']='calibration'
     base:Literal['blank','aerial','aerial2','topo','detail','osm','grpk_local']|None=None
     overlays:dict[Literal['grpk','osm','contours','hillshade','roads','tracks','names','buildings','water','forest','wetlands','compartments','forest_boundaries','forest_lines','parcels'],float]=Field(default_factory=dict)

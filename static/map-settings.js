@@ -85,7 +85,7 @@ function restoreSharedSettings() {
         const p=JSON.parse(encoded);
         if(!Number.isFinite(p.lat)||p.lat<53||p.lat>57||
             !Number.isFinite(p.lon)||p.lon<18||p.lon>=30||
-            !['A4','A3'].includes(p.paper)||![25000,50000].includes(p.scale)||
+            !['A4','A3'].includes(p.paper)||![10000,25000,50000].includes(p.scale)||
             ![p.landscape,p.grid,p.contours].every(value=>typeof value==='boolean')||
             ![...$('interval').options].some(option=>Number(option.value)===p.interval)||
             !baseCatalog.some(base=>base.id===p.base&&base.available))throw Error();

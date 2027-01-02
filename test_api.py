@@ -9,7 +9,7 @@ class API(unittest.TestCase):
  def test_sheet(self):
   for paper in ['A4','A3']:
    for landscape in [True,False]:
-    for scale in [25000,50000]:
+    for scale in [10000,25000,50000]:
      r=self.c.post('/sheet',json=dict(paper=paper,landscape=landscape,scale=scale));self.assertEqual(r.status_code,200);self.assertEqual(r.json()['grid_mm'],1000000/scale)
  def test_pdf(self):
   r=self.c.post('/pdf',json={});self.assertEqual(r.status_code,200)

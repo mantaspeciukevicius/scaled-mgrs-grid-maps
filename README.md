@@ -1,7 +1,7 @@
 # MGRS Maps LT generator
 
 A self-hosted web app for finding locations in Lithuania and printing maps at
-1:25,000 or 1:50,000. It supports A4 and A3, portrait and landscape, a vector
+1:10,000, 1:25,000 or 1:50,000. It supports A4 and A3, portrait and landscape, a vector
 1 km MGRS grid, and a 100 mm calibration ruler.
 
 [Open MGRS Maps LT generator](https://maps.mantasdev.com/) from Mantas Dev or directly.
@@ -20,8 +20,8 @@ Cloudflare may ask you to complete a browser check.
    defaults to 1:50,000. Select **Generate preview** and drag the map if you
    need to fine-tune the centre. Then select **Prepare PDF and PNG**. The download links appear after both files are ready.
    Print the PDF at actual size (100%) and
-   measure the calibration ruler. A kilometre measures 20 mm at 1:50,000 or
-   40 mm at 1:25,000.
+   measure the calibration ruler. A kilometre measures 20 mm at 1:50,000,
+   40 mm at 1:25,000 or 100 mm at 1:10,000.
 
 All four grid edges show two-digit MGRS kilometre labels. A small table in the
 upper white margin lists the 100 km MGRS squares in their north-up positions. The white PDF footer

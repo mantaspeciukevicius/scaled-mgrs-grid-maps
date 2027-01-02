@@ -7,7 +7,7 @@ class Tests(unittest.TestCase):
  def test_all_formats(self):
   for paper in ['A4','A3']:
    for land in [False,True]:
-    for scale in [25000,50000]:
+    for scale in [10000,25000,50000]:
      g=geometry(54.6872,25.2797,paper,land,scale);pw,ph,w,h,sr,b,W,H=g
      self.assertAlmostEqual(b[2]-b[0],w*scale/1000);self.assertAlmostEqual(b[3]-b[1],h*scale/1000)
      ts=list(tiles(b,W,H));self.assertEqual(sum((r-l)*(d-t) for (l,t,r,d),_ in ts),W*H)
