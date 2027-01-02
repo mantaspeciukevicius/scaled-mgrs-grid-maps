@@ -450,7 +450,7 @@ def frontend_revision():
     static = Path(__file__).parent / 'static'
     ignored = {'maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs'}
     for path in sorted(static.rglob('*')):
-        if path.suffix in ('.js', '.css', '.mjs', '.geojson', '.json', '.html') and path.name not in ignored:
+        if path.suffix in ('.js', '.css', '.mjs', '.geojson', '.json', '.html') and path.name not in ignored and not path.name.startswith("gps2"):
             digest.update(path.relative_to(static).as_posix().encode())
             digest.update(path.read_bytes())
     return digest.hexdigest()[:16]
@@ -541,11 +541,22 @@ def gps_worker():
                     media_type='text/javascript', headers={'Cache-Control': 'no-cache'})
 
 
+@lru_cache(maxsize=1)
+def gps2_revision():
+    static = Path(__file__).parent / 'static'
+    digest = hashlib.sha256()
+    for path in sorted(static.iterdir()):
+        if (path.name.startswith('gps2') or path.name == 'gps-projection.js') and path.suffix in ('.js', '.css', '.html'):
+            digest.update(path.name.encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
 @app.get('/gps2/', include_in_schema=False)
 def gps2_viewer():
     html = (Path(__file__).parent / 'static/gps2.html').read_text(encoding='utf-8')
     for asset in ('gps2.js', 'gps2.css', 'gps-projection.js', 'gps2-qr-library.js', 'gps2-qr.js'):
-        html = html.replace('/static/' + asset, '/static/' + asset + '?v=' + frontend_revision())
+        html = html.replace('/static/' + asset, '/static/' + asset + '?v=' + gps2_revision())
     return Response(html, media_type='text/html',
                     headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
 
@@ -553,7 +564,7 @@ def gps2_viewer():
 @app.get('/gps2/sw.js', include_in_schema=False)
 def gps2_worker():
     script = (Path(__file__).parent / 'static/gps2-sw.js').read_text(encoding='utf-8')
-    return Response(script.replace('__GPS_REVISION__', frontend_revision()),
+    return Response(script.replace('__GPS_REVISION__', gps2_revision()),
                     media_type='text/javascript', headers={'Cache-Control': 'no-cache'})
 
 

@@ -45,7 +45,7 @@
         const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
         if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 ||
             w > 6000 || h > 6000 || w*h > 30000000) throw Error('Invalid map image dimensions.');
-        const x = Math.floor(w * .85), y = Math.floor(h * .85);
-        return scan(image, x, y, w-x, h-y, 1200) || scan(image, 0, 0, w, h, 3000);
+        const x = Math.floor(w * .90), y = Math.floor(h * .90);
+        return scan(image, x, y, w-x, h-y, 600) || scan(image, 0, 0, w, h, 3000);
     };
 })();
