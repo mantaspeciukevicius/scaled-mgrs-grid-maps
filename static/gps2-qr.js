@@ -17,6 +17,30 @@
         }
         return {payload: result.data, corners};
     }
+    window.decodeMapQR = function (result, width, height) {
+        const invalid = () => { throw Error('Invalid map QR or altered map dimensions. Use an uncropped map.'); };
+        const payload = result.payload;
+        if (typeof payload !== 'string' || payload.length >= 60 ||
+            !/^M1,(34|35)(,[0-9]{1,7}){8}$/.test(payload)) invalid();
+        const [zone, west, south, east, north, left, top, right, bottom] = payload.split(',').slice(1).map(Number);
+        if (!(width > 0 && height > 0 && width <= 6000 && height <= 6000 && width*height <= 30000000 &&
+            west >= 100000 && west < east && east <= 900000 && south >= 5700000 && south < north && north <= 6500000 &&
+            left >= 0 && left < right && right <= 10000 && top >= 0 && top < bottom && bottom <= 10000)) invalid();
+        // The printed frame starts 10 mm from each edge; infer original paper geometry.
+        const pw = 100000 / left, ph = 100000 / top;
+        const paper = [[210,297],[297,210],[297,420],[420,297]].find(([w,h]) => Math.abs(w-pw)<1 && Math.abs(h-ph)<1);
+        if (!paper || Math.abs(width/height/(paper[0]/paper[1])-1) > .005 ||
+            Math.abs(right/10000-(1-10/paper[0])) > .001 ||
+            Math.abs(bottom/10000-(1-20/paper[1])) > .001) invalid();
+        // QR location is fixed in the footer. Check its centre and square shape.
+        const points = Object.values(result.corners || {});
+        if (points.length !== 4 || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) invalid();
+        const cx = points.reduce((a,p)=>a+p.x,0)/4, cy = points.reduce((a,p)=>a+p.y,0)/4;
+        if (Math.abs(cx/width-(1-8/paper[0])) > 2/paper[0] ||
+            Math.abs(cy/height-(1-8/paper[1])) > 2/paper[1]) invalid();
+        return {version:1, epsg:32600+zone, bounds:[west,south,east,north],
+            frame:[left*width/10000,top*height/10000,(right-left)*width/10000,(bottom-top)*height/10000]};
+    };
     window.readMapQR = function (image) {
         const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
         if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 ||

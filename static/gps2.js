@@ -125,7 +125,7 @@
     screen.orientation?.addEventListener?.('change', refreshCompassOrientation);
 
     // Both exported and imported files go through the same bounds and dimension checks.
-    async function readMap(blob) {
+    async function readMetadata(blob) {
         if (blob.size > maxBytes) throw Error('This PNG is too large to open.');
         const bytes = await blob.slice(0, 8192).arrayBuffer();
         const view = new DataView(bytes);
@@ -159,6 +159,30 @@
             i += size + 12;
         }
         throw Error('This PNG has no map coordinates. Generate a new PNG in the map tool.');
+    }
+
+    async function readMap(blob) {
+        if (blob.size > maxBytes) throw Error('This image is too large to open.');
+        const header = new Uint8Array(await blob.slice(0,12).arrayBuffer());
+        const png = header[0]===137 && header[1]===80 && header[2]===78 && header[3]===71;
+        const jpeg = header[0]===255 && header[1]===216 && header[2]===255;
+        const webp = String.fromCharCode(...header.slice(0,4))==='RIFF' &&
+            String.fromCharCode(...header.slice(8,12))==='WEBP';
+        if (!png && !jpeg && !webp) throw Error('Choose a PNG, JPEG or WebP map.');
+        if (png) {
+            try { return await readMetadata(blob); } catch {}
+        }
+        const url = URL.createObjectURL(blob);
+        try {
+            const image = new Image();
+            image.src = url;
+            await bounded(image.decode(), 'Image decoding timed out.', 20000);
+            const width = image.naturalWidth, height = image.naturalHeight;
+            const result = window.readMapQR(image);
+            if (!result) throw Error('No map coordinates found. Use an original or uncropped generated map.');
+            const ref = window.decodeMapQR(result, width, height);
+            return {blob, ref, width, height};
+        } finally { URL.revokeObjectURL(url); }
     }
 
     function bounded(promise, message, ms = 10000) {
@@ -254,8 +278,8 @@
         const url = URL.createObjectURL(next.blob);
         const decoder = new Image();
         decoder.src = url;
-        try { await bounded(decoder.decode(), 'PNG decoding timed out.', 20000); }
-        catch { URL.revokeObjectURL(url); throw Error('This PNG could not be decoded.'); }
+        try { await bounded(decoder.decode(), 'Image decoding timed out.', 20000); }
+        catch { URL.revokeObjectURL(url); throw Error('This image could not be decoded.'); }
         clearTimeout(storeTimer);
         if (imageUrl) URL.revokeObjectURL(imageUrl);
         imageUrl = url;
