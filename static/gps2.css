@@ -77,3 +77,8 @@ body[data-map-ready] #status, body[data-map-ready] #location { font-size: .85rem
 @media (prefers-reduced-motion: no-preference) {
     #locate:not(:disabled):not([aria-pressed="true"]) { animation: location-pulse 4s ease-in-out infinite; }
 }
+
+.offline-help { margin-top: .25rem; font-size: .85rem; color: #b6a69a; }
+.offline-help summary { cursor: pointer; width: fit-content; padding: .2rem 0; }
+.offline-help summary:focus-visible { outline: 2px solid #c4ad7e; outline-offset: 2px; }
+.offline-help p { max-width: 42rem; margin: .2rem 0 .35rem; }

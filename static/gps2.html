@@ -25,11 +25,15 @@
     <p id="status" role="status">Opening map…</p>
     <p id="location" role="status"></p>
     <p id="compass-status" role="status"></p>
+    <details class="offline-help">
+      <summary>How to use offline</summary>
+      <p>Open this page once while online and wait until offline availability is confirmed. After that, you only need a map image and GPS. No internet connection is required.</p>
+    </details>
   </header>
   <section id="upload-choice" hidden aria-labelledby="upload-title">
     <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>
     <h2 id="upload-title">Which map would you like to use?</h2>
-    <p>Select a PNG map previously generated with MGRS Maps LT to start GPS navigation.</p>
+    <p>Select a PNG, JPEG or WebP map previously generated with MGRS Maps LT to start GPS navigation.</p>
     <button id="upload-start">Upload generated map</button>
     <p id="upload-error" role="status"></p>
   </section>
