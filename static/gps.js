@@ -1,0 +1,315 @@
+(() => {
+    const el = id => document.getElementById(id);
+    const viewer = el('viewer');
+    const maxBytes = 64 * 1024 * 1024;
+    const points = new Map();
+    let map, project, imageUrl, fix, watch, watchGeneration = 0, tracking = false;
+    let scale = 1, fit = 1, left = 0, top = 0;
+    let storeTimer;
+
+    // Both exported and imported files go through the same bounds and dimension checks.
+    async function readMap(blob) {
+        if (blob.size > maxBytes) throw Error('This PNG is too large to open.');
+        const bytes = await blob.slice(0, 8192).arrayBuffer();
+        const view = new DataView(bytes);
+        if (view.byteLength < 33 || view.getUint32(0) !== 0x89504e47 ||
+            view.getUint32(4) !== 0x0d0a1a0a || view.getUint32(12) !== 0x49484452)
+            throw Error('Choose a PNG exported by MGRS Maps LT.');
+        const width = view.getUint32(16), height = view.getUint32(20);
+        for (let i = 8; i + 12 <= view.byteLength;) {
+            const size = view.getUint32(i);
+            if (size > view.byteLength - i - 12) break;
+            if (view.getUint32(i + 4) === 0x74455874) {
+                const value = new TextDecoder().decode(bytes.slice(i + 8, i + 8 + size));
+                if (value.startsWith('MGRS-Map\0')) {
+                    const ref = JSON.parse(value.slice(9));
+                    const valid = seq => Array.isArray(seq) && seq.length === 4 && seq.every(Number.isFinite);
+                    if (ref?.version !== 1 || ![32634, 32635].includes(ref.epsg) ||
+                        !valid(ref.frame) || !valid(ref.bounds) || width > 6000 || height > 6000 || width * height > 30_000_000)
+                        throw Error('This PNG has invalid map coordinates.');
+                    const [x,y,w,h] = ref.frame;
+                    const [west,south,east,north] = ref.bounds;
+                    if (!(width && height && x >= 0 && y >= 0 && w > 0 && h > 0 &&
+                        x + w <= width && y + h <= height &&
+                        west >= 100000 && east <= 900000 && east > west &&
+                        south >= 5700000 && north <= 6500000 && north > south))
+                        throw Error('This PNG has invalid map bounds.');
+                    return {blob, ref, width, height};
+                }
+            }
+            i += size + 12;
+        }
+        throw Error('This PNG has no map coordinates. Generate a new PNG in the map tool.');
+    }
+
+    const database = new Promise((resolve, reject) => {
+        const request = indexedDB.open('mgrs-gps', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('maps');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    database.catch(() => {}); // The viewer still works if browser storage is unavailable.
+    async function savedMap(next) {
+        const db = await database;
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction('maps', next ? 'readwrite' : 'readonly');
+            const store = transaction.objectStore('maps');
+            const request = next ? store.put(next, 'latest') : store.get('latest');
+            transaction.oncomplete = () => resolve(request.result);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
+    const offline = 'serviceWorker' in navigator ? (async () => {
+        await navigator.serviceWorker.register('/gps/sw.js');
+        await navigator.serviceWorker.ready;
+        return Boolean(await caches.match('/gps/', {cacheName: (await caches.keys()).find(key => key.startsWith('mgrs-gps-'))}));
+    })().catch(() => false) : Promise.resolve(false);
+
+    function saveView() {
+        clearTimeout(storeTimer);
+        storeTimer = setTimeout(() => {
+            try {
+                localStorage.setItem('mgrs-gps-view', JSON.stringify({
+                    zoom: scale / fit,
+                    x: (viewer.clientWidth / 2 - left) / scale / map.width,
+                    y: (viewer.clientHeight / 2 - top) / scale / map.height,
+                }));
+            } catch {}
+        }, 120);
+    }
+
+    function draw(save = true) {
+        const bound = (offset, full, shown) => shown <= full ? (full - shown) / 2 : Math.max(full - shown, Math.min(0, offset));
+        left = bound(left, viewer.clientWidth, map.width * scale);
+        top = bound(top, viewer.clientHeight, map.height * scale);
+        el('sheet').style.transform = `translate(${left}px,${top}px) scale(${scale})`;
+        el('dot').style.transform = `translate(-50%, -50%) scale(${1 / scale})`;
+        if (save) saveView();
+    }
+
+    function zoom(factor, x, y, previousX = x, previousY = y) {
+        if (!map || !Number.isFinite(factor) || factor <= 0) return;
+        const next = Math.max(fit, Math.min(3, scale * factor));
+        left = x - (previousX - left) * next / scale;
+        top = y - (previousY - top) * next / scale;
+        scale = next;
+        draw();
+    }
+
+    function layout(view = {}) {
+        fit = Math.min(viewer.clientWidth / map.width, viewer.clientHeight / map.height);
+        scale = Math.min(3, fit * (view.zoom || 1));
+        left = viewer.clientWidth / 2 - map.width * scale * (view.x ?? .5);
+        top = viewer.clientHeight / 2 - map.height * scale * (view.y ?? .5);
+        draw(false);
+    }
+
+    async function display(next, restore = false) {
+        const url = URL.createObjectURL(next.blob);
+        const decoder = new Image();
+        decoder.src = url;
+        try { await decoder.decode(); }
+        catch { URL.revokeObjectURL(url); throw Error('This PNG could not be decoded.'); }
+        clearTimeout(storeTimer);
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        imageUrl = url;
+        map = next;
+        project = proj4('EPSG:4326', `+proj=utm +zone=${map.ref.epsg - 32600} +datum=WGS84 +units=m`);
+        el('image').src = url;
+        el('image').width = map.width;
+        el('image').height = map.height;
+        viewer.hidden = false;
+        el('locate').disabled = false;
+        let view;
+        try { if (restore) view = JSON.parse(localStorage.getItem('mgrs-gps-view')); } catch {}
+        layout(view || {});
+        if (!restore) saveView();
+        drawPosition();
+    }
+
+    async function ready(available) {
+        el('status').textContent = 'Map ready.';
+        const installed = await Promise.race([offline, new Promise(resolve => setTimeout(() => resolve(false), 6000))]);
+        el('status').textContent = available && installed ? 'Available offline' : 'Map ready. Offline saving is unavailable.';
+    }
+
+    async function open(blob) {
+        const next = await readMap(blob);
+        await display(next);
+        let available = false;
+        try { await savedMap(next); available = true; } catch {}
+        await ready(available);
+    }
+
+    function drawPosition() {
+        if (!map || !fix) return;
+        const {longitude, latitude, accuracy} = fix;
+        const [easting, northing] = project.forward([longitude, latitude]);
+        const [west, south, east, north] = map.ref.bounds;
+        const [x,y,width,height] = map.ref.frame;
+        const inside = easting >= west && easting <= east && northing >= south && northing <= north;
+        el('position').hidden = !inside;
+        el('centre').disabled = !inside;
+        el('location').textContent = inside ? `Location accuracy ±${Math.round(accuracy)} m` : 'You are outside this map.';
+        if (!inside) return;
+        const px = x + (easting - west) / (east - west) * width;
+        const py = y + (north - northing) / (north - south) * height;
+        for (const id of ['dot', 'accuracy']) {
+            el(id).style.left = px + 'px';
+            el(id).style.top = py + 'px';
+        }
+        el('accuracy').style.width = Math.min(width * 2, 2 * accuracy * width / (east - west)) + 'px';
+        el('accuracy').style.height = Math.min(height * 2, 2 * accuracy * height / (north - south)) + 'px';
+    }
+
+    function stopWatch() {
+        watchGeneration++;
+        if (watch !== undefined) navigator.geolocation.clearWatch(watch);
+        watch = undefined;
+    }
+
+    function startWatch() {
+        stopWatch();
+        if (!navigator.geolocation || !window.isSecureContext) {
+            setTracking(false);
+            el('location').textContent = 'Location needs a secure browser connection.';
+            return;
+        }
+        const generation = watchGeneration;
+        fix = undefined;
+        el('position').hidden = true;
+        el('centre').disabled = true;
+        el('location').textContent = 'Finding your location…';
+        watch = navigator.geolocation.watchPosition(({coords}) => {
+            if (generation !== watchGeneration) return;
+            fix = coords;
+            drawPosition();
+        }, error => {
+            if (generation !== watchGeneration) return;
+            el('location').textContent = error.code === 1 ?
+                'Location is blocked. Allow it in your browser and try again.' : 'Waiting for a location fix…';
+            if (error.code === 1) setTracking(false);
+        }, {enableHighAccuracy: true, maximumAge: 0, timeout: 15000});
+    }
+
+    function setTracking(next) {
+        tracking = next;
+        el('locate').textContent = next ? 'Stop location' : 'Use my location';
+        try { sessionStorage.setItem('mgrs-gps-active', next ? 'yes' : 'no'); } catch {}
+        if (next) startWatch();
+        else {
+            stopWatch();
+            fix = undefined;
+            el('position').hidden = true;
+            el('centre').disabled = true;
+        }
+    }
+
+    el('locate').onclick = () => {
+        el('location').textContent = '';
+        setTracking(!tracking);
+    };
+    document.addEventListener('visibilitychange', () => {
+        if (!tracking) return;
+        if (document.hidden) stopWatch();
+        else startWatch();
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted && tracking) startWatch();
+    });
+    window.addEventListener('pagehide', stopWatch);
+    el('centre').onclick = () => {
+        left = viewer.clientWidth / 2 - parseFloat(el('dot').style.left) * scale;
+        top = viewer.clientHeight / 2 - parseFloat(el('dot').style.top) * scale;
+        draw();
+    };
+    new ResizeObserver(() => {
+        if (!map || !viewer.clientWidth || !viewer.clientHeight) return;
+        let view;
+        try { view = JSON.parse(localStorage.getItem('mgrs-gps-view')); } catch {}
+        layout(view || {});
+    }).observe(viewer);
+
+    const centerZoom = factor => zoom(factor, viewer.clientWidth / 2, viewer.clientHeight / 2);
+    el('in').onclick = () => centerZoom(1.4);
+    el('out').onclick = () => centerZoom(1 / 1.4);
+    viewer.addEventListener('wheel', event => {
+        if (event.target.closest('button')) return;
+        event.preventDefault();
+        const rect = viewer.getBoundingClientRect();
+        zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX - rect.x, event.clientY - rect.y);
+    }, {passive: false});
+
+    viewer.onpointerdown = event => {
+        if (event.target.closest('button') || points.size >= 2 || event.button !== 0) return;
+        viewer.setPointerCapture(event.pointerId);
+        points.set(event.pointerId, [event.clientX, event.clientY]);
+    };
+    viewer.onpointermove = event => {
+        if (!points.has(event.pointerId)) return;
+        const before = points.get(event.pointerId);
+        const after = [event.clientX, event.clientY];
+        points.set(event.pointerId, after);
+        const other = [...points].find(([id]) => id !== event.pointerId)?.[1];
+        if (!other) {
+            left += after[0] - before[0];
+            top += after[1] - before[1];
+            draw();
+            return;
+        }
+        const rect = viewer.getBoundingClientRect();
+        const distance = point => Math.hypot(point[0] - other[0], point[1] - other[1]);
+        zoom(distance(after) / distance(before),
+             (after[0] + other[0]) / 2 - rect.x, (after[1] + other[1]) / 2 - rect.y,
+             (before[0] + other[0]) / 2 - rect.x, (before[1] + other[1]) / 2 - rect.y);
+    };
+    viewer.onpointerup = viewer.onpointercancel = viewer.onlostpointercapture = event => points.delete(event.pointerId);
+
+    el('open').onclick = () => el('file').click();
+    el('file').onchange = async () => {
+        const [file] = el('file').files;
+        el('file').value = '';
+        if (!file) return;
+        el('open').disabled = true;
+        try { await open(file); }
+        catch (error) { el('status').textContent = error.message; }
+        finally { el('open').disabled = false; }
+    };
+
+    (async () => {
+        el('open').disabled = true;
+        let failure;
+        const exported = /^#([a-f0-9]{12})\/([A-Za-z0-9_-]{20,128})$/.exec(location.hash);
+        if (exported) {
+            try {
+                const response = await fetch(`/print-file/${exported[1]}/map.png?token=${exported[2]}`, {
+                    signal: AbortSignal.timeout(60000),
+                });
+                if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png')
+                    throw Error('The new map is unavailable or has expired.');
+                await open(await response.blob());
+            } catch { failure = 'The new map could not be opened.'; }
+            finally {
+                // Keep the token through an interrupted load, then remove it from this history entry.
+                history.replaceState(null, '', location.pathname);
+            }
+        }
+        if (!map) {
+            try {
+                const stored = await savedMap();
+                if (stored) {
+                    await display(stored, true);
+                    await ready(true);
+                    if (failure) el('status').textContent = failure + ' Showing the saved map.';
+                } else el('status').textContent = failure || 'Open a downloaded PNG or generate a map to get started.';
+            } catch { el('status').textContent = 'The saved map could not be opened.'; }
+        }
+        el('open').disabled = false;
+        try {
+            if (map && sessionStorage.getItem('mgrs-gps-active') === 'yes' &&
+                (await navigator.permissions.query({name:'geolocation'})).state === 'granted')
+                setTracking(true);
+        } catch {}
+    })();
+})();

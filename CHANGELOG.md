@@ -1,5 +1,10 @@
 # Development changelog
 
+## GPS map viewer
+
+- Open the existing print-quality PNG in a separate GPS viewer.
+- Save the latest map offline and import georeferenced exports locally.
+
 ## Cadastral parcel overlay
 
 - Add optional Lithuanian parcel boundaries with adjustable opacity for print previews and PDF and PNG exports.

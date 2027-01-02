@@ -27,7 +27,7 @@ function clearExportLinks() {
     clearTimeout(expiryTimer);
     $('fileexpiry').hidden=true;
     $('pdfhint').hidden=true;
-    for(const id of ['fullimage','directpdf','download']){
+    for(const id of ['fullimage','directpdf','download','gpsmap']){
         $(id).hidden=true;
         $(id).removeAttribute('href');
     }
@@ -119,7 +119,8 @@ $('preparefiles').onclick = async () => {
                 }
                 $('download').href = $('directpdf').href = `/print-file/${job}/map.pdf?${downloadQuery}`;
                 $('fullimage').href = `/print-file/${job}/map.png?${downloadQuery}`;
-                for (const id of ['download','directpdf','fullimage','pdfhint']) $(id).hidden = false;
+                $('gpsmap').href = `/gps/#${job}/${started.download_token}`;
+                for (const id of ['download','directpdf','fullimage','gpsmap','pdfhint']) $(id).hidden = false;
                 const seconds = result.expires_in ?? 900;
                 const expires = new Date(Date.now() + seconds * 1000);
                 $('fileexpiry').textContent = `Download links expire by ${expires.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}.`;

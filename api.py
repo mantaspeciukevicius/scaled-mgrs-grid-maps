@@ -6,6 +6,8 @@ import hashlib
 from functools import lru_cache
 import asyncio,base64,io,json,logging,os,tempfile,threading,time
 import re
+import struct
+import zlib
 from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
 from pathlib import Path
@@ -314,6 +316,20 @@ def image(s,g):
     im=compose(g,sources,dem,s.interval,base) if sources or dem else base
     attr='; '.join(x for x in [REMOTE_CREDITS.get(service) if remote else None,cfg.get('attribution') if sources or dem else None] if x)
     return im,attr
+def georeference_png(data, geometry):
+    """Add map placement to the original PNG without re-encoding its pixels."""
+    _, _, width, height, epsg, bounds, *_ = geometry
+    pixels_per_mm = 300 / 25.4
+    reference = {
+        'version': 1, 'epsg': epsg, 'bounds': bounds,
+        'frame': [10 * pixels_per_mm, 10 * pixels_per_mm,
+                  width * pixels_per_mm, height * pixels_per_mm],
+    }
+    chunk = b'tEXtMGRS-Map\0' + json.dumps(reference, separators=(',', ':')).encode('ascii')
+    return (data[:33] + struct.pack('>I', len(chunk) - 4) + chunk
+            + struct.pack('>I', zlib.crc32(chunk)) + data[33:])
+
+
 def render_request(s,preview,request_id,include_margin=False,full_image=False,exports=False,stage=None):
     if not lock.acquire(False):raise HTTPException(429,'Renderer busy')
     try:
@@ -350,6 +366,8 @@ def render_request(s,preview,request_id,include_margin=False,full_image=False,ex
                 if stage:stage("Creating full-size PNG")
                 import pymupdf
                 with pymupdf.open(p) as doc: data=doc[0].get_pixmap(dpi=300 if full_image or exports else 96).tobytes('png')
+                if full_image or exports:
+                    data = georeference_png(data, g)
                 response=Response(data,media_type='image/png',headers={'Cache-Control':'no-store'})
                 if exports:
                     response.print_pdf=p.read_bytes()
@@ -505,6 +523,19 @@ def vector_outline(settings: str = Query(max_length=4096)):
         for i in range(16)
     ]
     return {'type': 'Polygon', 'coordinates': [ring + [ring[0]]]}
+
+
+@app.get('/gps/', include_in_schema=False)
+def gps_viewer():
+    return FileResponse(Path(__file__).parent / 'static/gps.html',
+                        headers={'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer'})
+
+
+@app.get('/gps/sw.js', include_in_schema=False)
+def gps_worker():
+    script = (Path(__file__).parent / 'static/gps-sw.js').read_text(encoding='utf-8')
+    return Response(script.replace('__GPS_REVISION__', frontend_revision()),
+                    media_type='text/javascript', headers={'Cache-Control': 'no-cache'})
 
 
 @app.get('/',include_in_schema=False)

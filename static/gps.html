@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>GPS map · MGRS Maps LT</title>
+  <link rel="stylesheet" href="/static/gps.css">
+  <script defer src="/static/gps-projection.js"></script>
+  <script defer src="/static/gps.js"></script>
+</head>
+<body>
+  <header>
+    <a href="/">Map generator</a>
+    <h1>GPS map</h1>
+    <div class="controls">
+      <button id="locate" disabled>Use my location</button>
+      <button id="centre" disabled>Centre on me</button>
+      <button id="open">Open downloaded map</button>
+      <input id="file" type="file" accept="image/png,.png" hidden>
+    </div>
+    <p id="status" role="status">Opening map…</p>
+    <p id="location" role="status"></p>
+  </header>
+  <main id="viewer" aria-label="GPS map. Drag to pan, pinch or use the zoom buttons." hidden>
+    <div id="sheet">
+      <img id="image" alt="Printable MGRS map" draggable="false">
+      <div id="position" hidden><div id="accuracy"></div><div id="dot"></div></div>
+    </div>
+    <div class="zoom">
+      <button id="in" aria-label="Zoom in">+</button>
+      <button id="out" aria-label="Zoom out">−</button>
+    </div>
+  </main>
+</body>
+</html>

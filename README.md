@@ -23,6 +23,20 @@ Cloudflare may ask you to complete a browser check.
    measure the calibration ruler. A kilometre measures 20 mm at 1:50,000,
    40 mm at 1:25,000 or 100 mm at 1:10,000.
 
+### Use a map with GPS
+
+After exporting the print-quality files, select **Use map with GPS**. The
+separate viewer opens the same PNG and saves the latest map on that device.
+Select **Use my location** to show your position and its reported accuracy.
+Location updates stay in the browser. Wait for **Available offline** before
+leaving coverage. The browser can clear saved site data, so keep the PNG if
+you need to reopen it later.
+
+On the viewer page, **Open downloaded map** reads a PNG exported by the app
+directly on the device. PNGs created before the GPS viewer need to be exported
+again to include the map's location information. The GPS viewer requires HTTPS
+or a loopback connection.
+
 All four grid edges show two-digit MGRS kilometre labels. A small table in the
 upper white margin lists the 100 km MGRS squares in their north-up positions. The white PDF footer
 shows the **centre MGRS** at 10 m precision (for example, `35U LA 1234 1234`)

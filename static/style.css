@@ -53,6 +53,7 @@ details label, details button { margin-bottom: 6px; }
 fieldset { min-width: 0; border: 1px solid var(--border); }
 .toolbar, .viewtools, .preview-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .toolbar, .preview-links { justify-content: space-between; }
+#gpsmap { padding: .3rem .55rem; border: 1px solid var(--border); border-radius: .35rem; }
 #viewstatus, #summary, #coords, .preview-links { font-size: .875rem; color: var(--muted); }
 #viewport { position: relative; overflow: hidden; max-width: min(100%, 85vh); margin: auto; background: var(--field); touch-action: none; cursor: grab; }
 #viewimage { display: block; width: 100%; height: auto; user-select: none; pointer-events: none; }
