@@ -119,7 +119,7 @@ $('preparefiles').onclick = async () => {
                 }
                 $('download').href = $('directpdf').href = `/print-file/${job}/map.pdf?${downloadQuery}`;
                 $('fullimage').href = `/print-file/${job}/map.png?${downloadQuery}`;
-                $('gpsmap').href = `/gps/#${job}/${started.download_token}`;
+                $('gpsmap').href = `/gps/?from=generator#${job}/${started.download_token}`;
                 for (const id of ['download','directpdf','fullimage','gpsmap','pdfhint']) $(id).hidden = false;
                 const seconds = result.expires_in ?? 900;
                 const expires = new Date(Date.now() + seconds * 1000);

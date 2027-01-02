@@ -313,6 +313,10 @@
         el('open').disabled = true;
         let failure;
         const exported = /^#([a-f0-9]{12})\/([A-Za-z0-9_-]{20,128})$/.exec(location.hash);
+        // Explicit entry marker; legacy export links remain generator entries.
+        const fromGenerator = new URLSearchParams(location.search).get('from') === 'generator' || Boolean(exported);
+        document.body.dataset.entrySource = fromGenerator ? 'generator' : 'direct';
+        document.body.dataset.entryExport = exported ? 'available' : 'none';
         if (exported) {
             try {
                 const response = await fetch(`/print-file/${exported[1]}/map.png?token=${exported[2]}`, {
