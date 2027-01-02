@@ -450,7 +450,7 @@ def frontend_revision():
     static = Path(__file__).parent / 'static'
     ignored = {'maplibre-gl.mjs', 'maplibre-gl-worker.mjs', 'maplibre-gl-shared.mjs'}
     for path in sorted(static.rglob('*')):
-        if path.suffix in ('.js', '.css', '.mjs', '.geojson', '.json') and path.name not in ignored:
+        if path.suffix in ('.js', '.css', '.mjs', '.geojson', '.json', '.html') and path.name not in ignored:
             digest.update(path.relative_to(static).as_posix().encode())
             digest.update(path.read_bytes())
     return digest.hexdigest()[:16]
@@ -527,8 +527,11 @@ def vector_outline(settings: str = Query(max_length=4096)):
 
 @app.get('/gps/', include_in_schema=False)
 def gps_viewer():
-    return FileResponse(Path(__file__).parent / 'static/gps.html',
-                        headers={'Cache-Control': 'no-cache', 'Referrer-Policy': 'no-referrer'})
+    html = (Path(__file__).parent / 'static/gps.html').read_text(encoding='utf-8')
+    for asset in ('gps.js', 'gps.css', 'gps-projection.js'):
+        html = html.replace('/static/' + asset, '/static/' + asset + '?v=' + frontend_revision())
+    return Response(html, media_type='text/html',
+                    headers={'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
 
 
 @app.get('/gps/sw.js', include_in_schema=False)

@@ -192,7 +192,7 @@
         const assets = ['/gps/', '/static/gps.js', '/static/gps.css', '/static/gps-projection.js'];
         for (const name of (await caches.keys()).filter(key => key.startsWith('mgrs-gps-'))) {
             const cache = await caches.open(name);
-            if ((await Promise.all(assets.map(path => cache.match(path)))).every(Boolean)) return true;
+            if ((await Promise.all(assets.map(path => cache.match(path === '/gps/' ? path : document.querySelector(`[src^="${path}"], [href^="${path}"]`)?.getAttribute('src') || document.querySelector(`[href^="${path}"]`)?.getAttribute('href') || path)))).every(Boolean)) return true;
         }
         return false;
     })().catch(() => false) : Promise.resolve(false);

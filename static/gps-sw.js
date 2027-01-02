@@ -1,8 +1,10 @@
 const cacheName = 'mgrs-gps-__GPS_REVISION__';
+const revision = '__GPS_REVISION__';
 const assets = ['/gps/', '/static/gps.js', '/static/gps.css', '/static/gps-projection.js'];
+const versioned = path => path === '/gps/' ? path : path + '?v=' + revision;
 
 self.addEventListener('install', event => {
-    event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets.map(path => new Request(path, {cache: 'reload'})))).then(() => self.skipWaiting()));
+    event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets.map(path => new Request(versioned(path), {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -19,9 +21,9 @@ self.addEventListener('fetch', event => {
     if (event.request.method !== 'GET' || url.origin !== self.location.origin ||
         !assets.includes(url.pathname)) return;
     event.respondWith(caches.open(cacheName).then(async cache =>
-        await cache.match(url.pathname) || (async () => {
+        await cache.match(event.request.url) || (async () => {
             const response = await fetch(event.request);
-            if (response.ok) await cache.put(url.pathname, response.clone()).catch(() => {});
+            if (response.ok) await cache.put(event.request.url, response.clone()).catch(() => {});
             return response;
         })()));
 });
