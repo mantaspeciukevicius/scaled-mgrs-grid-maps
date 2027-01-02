@@ -28,7 +28,9 @@ const sourcesReady=request('/sources').then(r=>r.json()).then(c=>{
         const range=document.createElement('input');range.type='range';range.min=0;range.max=100;range.value=70;range.id=l.id+'-opacity';range.setAttribute('aria-label',l.id+' opacity');
         const text=document.createElement('span');text.textContent=descriptions[l.id][0];
         const hint=document.createElement('small');hint.textContent=descriptions[l.id][1];hint.className='overlay-hint';text.append(hint);
-        label.append(check,text,range);$('overlays').append(label);
+        label.append(check,text,range);
+        if(l.id==='parcels') $('overlays').prepend(label);
+        else $('overlays').append(label);
     }
     syncOverlayCompatibility();
 });
