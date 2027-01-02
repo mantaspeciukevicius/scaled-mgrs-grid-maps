@@ -221,3 +221,15 @@ preview/PDF export and deliberate WebGL-disabled V1 fallback passed in
 Chromium with Xvfb and software ANGLE; headless EGL initialization failure
 was a test environment limitation. No production application or security
 changes. Temporary test resources retained for stage 7 cleanup.
+
+### Final production acceptance — stage 7/8 (2027-01-02)
+
+Removed two GPS candidate containers, two isolated browser containers and
+only their anonymous browser volumes, plus 12 GPS candidate image tags.
+Removed temporary PROJ test dependencies and expiring PNG/token fixtures;
+archived regression scripts and logs in ~/Documents/mgrs-acceptance-20270102
+(private directory). Preserved all production rollback tags, including
+map-print-studio-maps:pre-gps-20270102 (5a721e101ed4), shared map data,
+production export and error-log volumes. Production container ID unchanged
+(043659e2c02c), healthy, version 0.17.0; origin / and /gps/ HTTP 200.
+Cloudflared remained running. No global Docker prune or production restart.
