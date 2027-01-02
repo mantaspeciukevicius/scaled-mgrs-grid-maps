@@ -226,3 +226,6 @@ details.diagnostic { font-size: .88rem; overflow-wrap: anywhere; color: #b6a69a;
 .expanded-tools { align-items: center; }
 .expanded-tools strong { margin-right: auto; }
 .download-actions:not(:has(#preparefiles:not([hidden]))) .print-quality-note { display: none; }
+
+.gps-map-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
+.gps-map-link:hover, .gps-map-link:focus-visible { border-color: currentColor; }
