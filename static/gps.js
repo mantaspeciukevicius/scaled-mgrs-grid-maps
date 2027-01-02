@@ -8,6 +8,7 @@
     let storeTimer, lastLayout;
     let compassActive = false, compassHeading = null, compassListener = null;
     let lastCompassUpdate = -Infinity, compassTimer, lastOrientation, permissionGeneration = 0;
+    let compassStats = {absolute: 0, relative: 0, valid: 0, empty: 0};
     const compassButton = el('compass');
     const compassArrow = el('compass-arrow');
     // UTM sheets are aligned to grid north, which differs slightly from true north.
@@ -47,8 +48,12 @@
     }
     function onCompassOrientation(event) {
         if (!compassActive || document.hidden) return;
+        if (event.type === 'deviceorientationabsolute' || event.absolute === true) compassStats.absolute++;
+        else compassStats.relative++;
+        if (![event.alpha,event.beta,event.gamma].every(Number.isFinite)) compassStats.empty++;
         const bearing = sensorHeading(event);
         if (bearing === null) return;
+        compassStats.valid++;
         lastOrientation = event;
         const now = performance.now();
         if (now - lastCompassUpdate < 100) return;
@@ -62,7 +67,7 @@
         compassHeading = null;
         lastOrientation = null;
         drawCompass();
-        el('compass-status').textContent = 'No absolute compass reading. Check browser Motion sensors permission.';
+        el('compass-status').textContent = `No north-referenced heading. Absolute events: ${compassStats.absolute}; relative events: ${compassStats.relative}; empty readings: ${compassStats.empty}. ${compassStats.absolute + compassStats.relative === 0 ? 'Browser supplied no orientation events.' : 'Browser supplied no usable absolute heading.'}`;
     }
     function stopCompassListener() {
         clearTimeout(compassTimer);
@@ -76,10 +81,11 @@
     function startCompassListener() {
         if (!compassActive || document.hidden || !tracking || !map) return;
         stopCompassListener();
+        compassStats = {absolute: 0, relative: 0, valid: 0, empty: 0};
         compassListener = ['deviceorientationabsolute', 'deviceorientation'];
         for (const type of compassListener) window.addEventListener(type, onCompassOrientation, {passive: true});
         el('compass-status').textContent = 'Waiting for an absolute compass reading…';
-        compassTimer = setTimeout(compassUnavailable, 5000);
+        compassTimer = setTimeout(compassUnavailable, 10000);
     }
     function setCompass(next) {
         permissionGeneration++;
@@ -99,7 +105,7 @@
         const generation = ++permissionGeneration;
         if (typeof DeviceOrientationEvent.requestPermission === 'function') {
             try {
-                const permission = await DeviceOrientationEvent.requestPermission();
+                const permission = await DeviceOrientationEvent.requestPermission(true);
                 if (permission !== 'granted' && !/Android/i.test(navigator.userAgent)) throw Error('denied');
             } catch {
                 if (!/Android/i.test(navigator.userAgent)) {
