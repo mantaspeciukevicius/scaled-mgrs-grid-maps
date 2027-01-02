@@ -79,7 +79,12 @@
             // An offline launch must not wait for a network update check.
             navigator.serviceWorker.register('/gps/sw.js').catch(() => {});
         }
-        return Boolean(await caches.match('/gps/', {cacheName: (await caches.keys()).find(key => key.startsWith('mgrs-gps-'))}));
+        const assets = ['/gps/', '/static/gps.js', '/static/gps.css', '/static/gps-projection.js'];
+        for (const name of (await caches.keys()).filter(key => key.startsWith('mgrs-gps-'))) {
+            const cache = await caches.open(name);
+            if ((await Promise.all(assets.map(path => cache.match(path)))).every(Boolean)) return true;
+        }
+        return false;
     })().catch(() => false) : Promise.resolve(false);
 
     function currentView() {
@@ -376,7 +381,10 @@
                     });
                     if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png')
                         throw Error('The new map is unavailable or has expired.');
-                    await open(await chooseGenerated(await response.blob()));
+                    const blob = await response.blob();
+                    await readMap(blob);
+                    await savedMap({job: exported[1], blob}, 'generated').catch(() => {});
+                    await open(await chooseGenerated(blob));
                 }
             } catch { failure = 'The new map could not be opened.'; }
             finally {
@@ -388,7 +396,7 @@
             try {
                 const stored = await savedMap();
                 if (stored) {
-                    await display(stored, true);
+                    await display(await readMap(stored.blob), true);
                     await ready(true);
                     if (failure) el('status').textContent = failure + ' Showing the saved map.';
                 } else showUploadChoice(failure);
