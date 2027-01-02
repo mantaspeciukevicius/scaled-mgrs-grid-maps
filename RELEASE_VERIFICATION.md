@@ -147,3 +147,13 @@ by this benchmark.
 - Local GRPK at Klaipėda and TOP50LKS at 54.85545, 23.94803 generated previews.
 - At Labanoras, ORT2LT returned a blank map. Mobile Chromium switched to local OpenStreetMap through the recovery button, displayed the preview and enabled export.
 - Simulated disconnects and provider limits are covered by `node --test test_polling.mjs` and `python -m pytest test_provider_recovery.py`.
+
+## GPS viewer release — 2027-01-02
+
+Candidate 509d9fd: 115 tests passed, 1 skipped, 259 subtests passed;
+one existing Starlette deprecation warning. Chromium checks covered generated
+map transfer, direct upload, invalid input, viewport and tracking restoration,
+portrait/landscape layout, offline import and pending-map recovery.
+Samsung A55 / Brave: saved map, layout, exact viewport, offline reload,
+live GPS acquisition and reacquisition after offline reload passed.
+Offline network emulation was removed after testing.

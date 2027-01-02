@@ -25,17 +25,21 @@ Cloudflare may ask you to complete a browser check.
 
 ### Use a map with GPS
 
-After exporting the print-quality files, select **Use map with GPS**. The
-separate viewer opens the same PNG and saves the latest map on that device.
-Select **Use my location** to show your position and its reported accuracy.
-Location updates stay in the browser. Wait for **Available offline** before
-leaving coverage. The browser can clear saved site data, so keep the PNG if
-you need to reopen it later.
+After exporting the print-quality files, select **Use map with GPS**.
+Confirm **Use latest map** on the preview screen, or select **Upload another map**.
+The PNG transfers directly to the viewer without a manual download.
 
-On the viewer page, **Open downloaded map** reads a PNG exported by the app
-directly on the device. PNGs created before the GPS viewer need to be exported
-again to include the map's location information. The GPS viewer requires HTTPS
-or a loopback connection.
+Open the [GPS viewer](https://maps.mantasdev.com/gps/) directly to upload a
+previously generated PNG. Returning visits restore the last saved map and
+viewport. Select **Use my location** to show your position and reported
+accuracy. Previously enabled tracking resumes if permission remains granted;
+**Stop location** disables automatic resumption.
+
+Wait for **Available offline** before leaving coverage. The viewer, map and
+navigation work without a network connection after successful local saving.
+Location updates stay in the browser. Browser storage may be cleared or evicted,
+so retain a copy of the PNG. The viewer requires HTTPS or a loopback connection.
+Older PNGs without embedded map coordinates must be generated again.
 
 All four grid edges show two-digit MGRS kilometre labels. A small table in the
 upper white margin lists the 100 km MGRS squares in their north-up positions. The white PDF footer

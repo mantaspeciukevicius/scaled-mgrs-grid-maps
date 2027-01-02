@@ -4,6 +4,10 @@
 
 - Open the existing print-quality PNG in a separate GPS viewer.
 - Save the latest map offline and import georeferenced exports locally.
+- Transfer generated PNGs directly and confirm the map using a thumbnail.
+- Restore saved maps, viewport and opted-in GPS tracking on returning visits.
+- Provide responsive upload and navigation controls and verify offline assets.
+- Recover pending generated maps after an offline reload.
 
 ## Cadastral parcel overlay
 
