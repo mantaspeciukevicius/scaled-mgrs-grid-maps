@@ -23,6 +23,7 @@ def test_rendered_qr(tmp_path, paper, landscape, lon):
     crop=image.crop((int(width*.90),int(height*.90),width,height))
     code=zxing.read_barcode(crop)
     assert code is not None
+    assert len(code.text)==26 and code.text.isdigit()
     recovered=decode_payload(code.text,width,height)
     assert recovered['epsg']==original['epsg']
     assert recovered['bounds']==pytest.approx(original['bounds'],abs=.5)

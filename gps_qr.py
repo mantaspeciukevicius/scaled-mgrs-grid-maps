@@ -3,8 +3,29 @@ import math
 import re
 
 SCALE = 10000
+PAPERS = [(210,297),(297,210),(297,420),(420,297)]
+
+def paper_frame(index):
+    pw, ph = PAPERS[index]
+    ppm = 300 / 25.4
+    width, height = math.ceil(pw*ppm), math.ceil(ph*ppm)
+    return [round(10*ppm/width*SCALE), round(10*ppm/height*SCALE),
+            round((pw-10)*ppm/width*SCALE), round((ph-20)*ppm/height*SCALE)]
+
+def encode_compact_payload(reference, width, height):
+    legacy = encode_payload(reference, width, height)
+    zone, west, south, east, north, *frame = map(int, legacy.split(',')[1:])
+    index = next((i for i in range(4) if paper_frame(i)==frame), None)
+    if index is None:
+        return legacy
+    return '2' + str(index*2+zone-34) + ''.join(f'{v:06d}' for v in (west,south-5700000,east,north-5700000))
+
 
 def decode_payload(payload, width, height):
+    if isinstance(payload, str) and re.fullmatch(r'2[0-7][0-9]{24}', payload):
+        code = int(payload[1])
+        west, south, east, north = [int(payload[i:i+6]) for i in range(2,26,6)]
+        payload = ','.join(map(str, ['M1',34+code%2,west,south+5700000,east,north+5700000,*paper_frame(code//2)]))
     if not isinstance(payload, str) or len(payload) >= 60 or not re.fullmatch(r'M1,(34|35)(,[0-9]{1,7}){8}', payload):
         raise ValueError('Invalid M1 payload')
     zone, west, south, east, north, left, top, right, bottom = map(int, payload.split(',')[1:])

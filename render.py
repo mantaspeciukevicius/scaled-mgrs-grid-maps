@@ -16,7 +16,7 @@ from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.lib.colors import Color, black, white
 from mgrs_lt import format_centre, squares_on_sheet, zone_for_lon, transform
 from north_reference import draw_north_reference
-from gps_qr import encode_payload
+from gps_qr import encode_compact_payload
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
 from reportlab.graphics import renderPDF
@@ -218,7 +218,7 @@ def draw_gps_qr(c, g):
     ppm = 300 / 25.4
     reference = {'version': 1, 'epsg': epsg, 'bounds': bounds,
                  'frame': [10*ppm, 10*ppm, w*ppm, h*ppm]}
-    payload = encode_payload(reference, math.ceil(pw*ppm), math.ceil(ph*ppm))
+    payload = encode_compact_payload(reference, math.ceil(pw*ppm), math.ceil(ph*ppm))
     size = 16*mm
     widget = QrCodeWidget(payload, barLevel='H', barBorder=4, barWidth=size, barHeight=size)
     drawing = Drawing(size, size)

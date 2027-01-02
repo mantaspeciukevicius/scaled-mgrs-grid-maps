@@ -19,7 +19,16 @@
     }
     window.decodeMapQR = function (result, width, height) {
         const invalid = () => { throw Error('Invalid map QR or altered map dimensions. Use an uncropped map.'); };
-        const payload = result.payload;
+        let payload = result.payload;
+        if (typeof payload === 'string' && /^2[0-7][0-9]{24}$/.test(payload)) {
+            const code = Number(payload[1]);
+            const [pw,ph] = [[210,297],[297,210],[297,420],[420,297]][Math.floor(code/2)];
+            const ppm = 300/25.4, w = Math.ceil(pw*ppm), h = Math.ceil(ph*ppm);
+            const [west,south,east,north] = payload.slice(2).match(/.{6}/g).map(Number);
+            payload = ['M1',34+code%2,west,south+5700000,east,north+5700000,
+                Math.round(10*ppm/w*10000),Math.round(10*ppm/h*10000),
+                Math.round((pw-10)*ppm/w*10000),Math.round((ph-20)*ppm/h*10000)].join(',');
+        }
         if (typeof payload !== 'string' || payload.length >= 60 ||
             !/^M1,(34|35)(,[0-9]{1,7}){8}$/.test(payload)) invalid();
         const [zone, west, south, east, north, left, top, right, bottom] = payload.split(',').slice(1).map(Number);
