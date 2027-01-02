@@ -67,7 +67,7 @@
         compassHeading = null;
         lastOrientation = null;
         drawCompass();
-        el('compass-status').textContent = `No north-referenced heading. Absolute events: ${compassStats.absolute}; relative events: ${compassStats.relative}; empty readings: ${compassStats.empty}. ${compassStats.absolute + compassStats.relative === 0 ? 'Browser supplied no orientation events.' : 'Browser supplied no usable absolute heading.'}`;
+        el('compass-status').textContent = 'Compass unavailable. Try another browser.';
     }
     function stopCompassListener() {
         clearTimeout(compassTimer);
@@ -99,7 +99,7 @@
         if (compassActive) { setCompass(false); return; }
         if (!window.isSecureContext || !tracking || !map ||
             !('DeviceOrientationEvent' in window)) {
-            el('compass-status').textContent = 'Compass sensor unavailable in this browser.';
+            el('compass-status').textContent = 'Compass unavailable. Try another browser.';
             return;
         }
         const generation = ++permissionGeneration;
@@ -109,7 +109,7 @@
                 if (permission !== 'granted' && !/Android/i.test(navigator.userAgent)) throw Error('denied');
             } catch {
                 if (!/Android/i.test(navigator.userAgent)) {
-                    el('compass-status').textContent = 'Compass permission denied or unavailable.';
+                    el('compass-status').textContent = 'Compass unavailable. Try another browser.';
                     return;
                 }
             }
