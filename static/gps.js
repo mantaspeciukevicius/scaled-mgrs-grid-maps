@@ -309,6 +309,36 @@
         finally { el('open').disabled = false; }
     };
 
+    async function chooseGenerated(blob) {
+        await readMap(blob);
+        const thumbnail = URL.createObjectURL(blob);
+        el('generated-thumbnail').src = thumbnail;
+        el('generated-choice').hidden = false;
+        document.body.dataset.choosingMap = 'yes';
+        return new Promise(resolve => {
+            const finish = file => {
+                el('generated-choice').hidden = true;
+                delete document.body.dataset.choosingMap;
+                URL.revokeObjectURL(thumbnail);
+                el('generated-thumbnail').removeAttribute('src');
+                el('file').removeEventListener('change', select);
+                el('file').removeEventListener('cancel', cancel);
+                resolve(file);
+            };
+            const select = event => {
+                event.stopImmediatePropagation();
+                const file = el('file').files[0];
+                el('file').value = '';
+                if (file) finish(file);
+            };
+            const cancel = () => { el('use-generated').focus(); };
+            el('file').addEventListener('change', select, true);
+            el('file').addEventListener('cancel', cancel);
+            el('use-generated').onclick = () => finish(blob);
+            el('upload-another').onclick = () => el('file').click();
+        });
+    }
+
     (async () => {
         el('open').disabled = true;
         let failure;
@@ -321,14 +351,14 @@
             try {
                 const generated = await savedMap(undefined, 'generated').catch(() => null);
                 if (generated?.job === exported[1] && generated.blob instanceof Blob) {
-                    await open(generated.blob);
+                    await open(await chooseGenerated(generated.blob));
                 } else {
                     const response = await fetch(`/print-file/${exported[1]}/map.png?token=${exported[2]}`, {
                         signal: AbortSignal.timeout(60000),
                     });
                     if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/png')
                         throw Error('The new map is unavailable or has expired.');
-                    await open(await response.blob());
+                    await open(await chooseGenerated(await response.blob()));
                 }
             } catch { failure = 'The new map could not be opened.'; }
             finally {

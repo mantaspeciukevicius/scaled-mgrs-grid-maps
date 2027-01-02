@@ -22,6 +22,13 @@
     <p id="status" role="status">Opening map…</p>
     <p id="location" role="status"></p>
   </header>
+  <section id="generated-choice" hidden aria-labelledby="generated-title">
+    <h2 id="generated-title">Use your latest generated map?</h2>
+    <p>Open your recently generated map for live GPS navigation and offline use.</p>
+    <div class="generated-preview"><img id="generated-thumbnail" alt="Latest generated map preview"><strong>Latest generated map</strong></div>
+    <button id="use-generated">Use latest map</button>
+    <button id="upload-another">Upload another map</button>
+  </section>
   <main id="viewer" aria-label="GPS map. Drag to pan, pinch or use the zoom buttons." hidden>
     <div id="sheet">
       <img id="image" alt="Printable MGRS map" draggable="false">
