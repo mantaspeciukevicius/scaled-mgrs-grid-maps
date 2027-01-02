@@ -194,7 +194,7 @@ def draw_attribution(c, credit, top, map_width, has_image, qr=False):
         remaining = words.copy()
         baseline = top
         while remaining and baseline >= 2.4:
-            reserved = (102 if baseline <= 6.5 else 77 if has_image else 0) + (14 if qr else 0)
+            reserved = (102 if baseline <= 6.5 else 77 if has_image else 0) + (16 if qr else 0)
             width = (map_width - reserved) * mm
             line = remaining.pop(0)
             while remaining and c.stringWidth(line + ' ' + remaining[0], 'Helvetica', size) <= width:
@@ -219,14 +219,14 @@ def draw_gps_qr(c, g):
     reference = {'version': 1, 'epsg': epsg, 'bounds': bounds,
                  'frame': [10*ppm, 10*ppm, w*ppm, h*ppm]}
     payload = encode_payload(reference, math.ceil(pw*ppm), math.ceil(ph*ppm))
-    size = 14*mm
+    size = 16*mm
     widget = QrCodeWidget(payload, barLevel='H', barBorder=4, barWidth=size, barHeight=size)
     drawing = Drawing(size, size)
     drawing.add(widget)
     c.saveState()
     c.setFillColor(white)
-    c.rect((pw-15)*mm, mm, size, size, fill=1, stroke=0)
-    renderPDF.draw(drawing, c, (pw-15)*mm, mm)
+    c.rect((pw-17)*mm, mm, size, size, fill=1, stroke=0)
+    renderPDF.draw(drawing, c, (pw-17)*mm, mm)
     c.restoreState()
 
 
@@ -262,12 +262,12 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
     if grid and image and not dual:
         draw_square_table(c,ph,sr-32600,b)
     footer_top=15.4 if grid else 17.5
-    if image:draw_north_reference(c,(pw-24)*mm,(6 if grid else 7)*mm,lat,lon,sr)
+    if image:draw_north_reference(c,(pw-26)*mm,(6 if grid else 7)*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
     year=source_year or map_source_year(service)
     edition=f' | Map year {year}' if image and year else ''
-    footer_width=(w-91 if image else w)*mm
+    footer_width=(w-93 if image else w)*mm
     centre_mgrs=format_centre(lat,lon)
     orientation = '' if image else ' | Grid north up'
     details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {centre_mgrs}{orientation}{edition}'
@@ -278,7 +278,7 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
     credit_text='Print actual size (100%). '+credit
     credit_top=footer_top-len(lines)*2.7
     draw_attribution(c, credit_text, credit_top, w, bool(image), qr=bool(image))
-    right = pw-24 if image else pw-10
+    right = pw-26 if image else pw-10
     c.line((right-100)*mm,4*mm,right*mm,4*mm);c.drawRightString(right*mm,5*mm,'100 mm')
     if image:draw_gps_qr(c,g)
     c.save()

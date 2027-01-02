@@ -36,8 +36,8 @@
         const points = Object.values(result.corners || {});
         if (points.length !== 4 || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) invalid();
         const cx = points.reduce((a,p)=>a+p.x,0)/4, cy = points.reduce((a,p)=>a+p.y,0)/4;
-        if (Math.abs(cx/width-(1-8/paper[0])) > 2/paper[0] ||
-            Math.abs(cy/height-(1-8/paper[1])) > 2/paper[1]) invalid();
+        if (![8,9].some(offset => Math.abs(cx/width-(1-offset/paper[0])) <= 2/paper[0] &&
+            Math.abs(cy/height-(1-offset/paper[1])) <= 2/paper[1])) invalid();
         return {version:1, epsg:32600+zone, bounds:[west,south,east,north],
             frame:[left*width/10000,top*height/10000,(right-left)*width/10000,(bottom-top)*height/10000]};
     };
