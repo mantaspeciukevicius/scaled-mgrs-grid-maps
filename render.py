@@ -16,6 +16,10 @@ from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.lib.colors import Color, black, white
 from mgrs_lt import format_centre, squares_on_sheet, zone_for_lon, transform
 from north_reference import draw_north_reference
+from gps_qr import encode_payload
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
+from reportlab.graphics import renderPDF
 BASE='https://www.geoportal.lt/arcgis/rest/services/NZT/'
 SERVICES={'aerial2':'ORT2LT','aerial':'ORT10LT_2024_2026','topo':'TOP50LKS','detail':'GRPK'}
 AERIAL_BASES={'aerial','aerial2','hybrid'}
@@ -182,7 +186,7 @@ def draw_square_table(c, page_height, zone, bounds):
     c.restoreState()
 
 
-def draw_attribution(c, credit, top, map_width, has_image):
+def draw_attribution(c, credit, top, map_width, has_image, qr=False):
     """Wrap credits to stay clear of both the north diagram and scale ruler."""
     words = credit.split()
     for size, spacing in ((7, 2.65), (6.5, 2.4), (6, 2.2)):
@@ -190,7 +194,7 @@ def draw_attribution(c, credit, top, map_width, has_image):
         remaining = words.copy()
         baseline = top
         while remaining and baseline >= 2.4:
-            reserved = 102 if baseline <= 6.5 else 77 if has_image else 0
+            reserved = (102 if baseline <= 6.5 else 77 if has_image else 0) + (14 if qr else 0)
             width = (map_width - reserved) * mm
             line = remaining.pop(0)
             while remaining and c.stringWidth(line + ' ' + remaining[0], 'Helvetica', size) <= width:
@@ -207,6 +211,23 @@ def draw_attribution(c, credit, top, map_width, has_image):
         # Keep the complete attribution accessible on sheets with unusually long credits.
         c.setSubject(credit)
         c.drawString(10*mm, 1.5*mm, 'Additional source credits in PDF document properties.')
+
+
+def draw_gps_qr(c, g):
+    pw, ph, w, h, epsg, bounds, *_ = g
+    ppm = 300 / 25.4
+    reference = {'version': 1, 'epsg': epsg, 'bounds': bounds,
+                 'frame': [10*ppm, 10*ppm, w*ppm, h*ppm]}
+    payload = encode_payload(reference, math.ceil(pw*ppm), math.ceil(ph*ppm))
+    size = 14*mm
+    widget = QrCodeWidget(payload, barLevel='H', barBorder=4, barWidth=size, barHeight=size)
+    drawing = Drawing(size, size)
+    drawing.add(widget)
+    c.saveState()
+    c.setFillColor(white)
+    c.rect((pw-15)*mm, mm, size, size, fill=1, stroke=0)
+    renderPDF.draw(drawing, c, (pw-15)*mm, mm)
+    c.restoreState()
 
 
 def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,source_year=None):
@@ -241,12 +262,12 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
     if grid and image and not dual:
         draw_square_table(c,ph,sr-32600,b)
     footer_top=15.4 if grid else 17.5
-    if image:draw_north_reference(c,(pw-10)*mm,(6 if grid else 7)*mm,lat,lon,sr)
+    if image:draw_north_reference(c,(pw-24)*mm,(6 if grid else 7)*mm,lat,lon,sr)
     c.setStrokeColor(Color(.15,.25,.35));c.setLineWidth(.5)
     c.rect(10*mm,20*mm,w*mm,h*mm,fill=0,stroke=1);c.setFont('Helvetica',8)
     year=source_year or map_source_year(service)
     edition=f' | Map year {year}' if image and year else ''
-    footer_width=(w-77 if image else w)*mm
+    footer_width=(w-91 if image else w)*mm
     centre_mgrs=format_centre(lat,lon)
     orientation = '' if image else ' | Grid north up'
     details=f'1:{scale:,} | EPSG:{sr} | Centre MGRS: {centre_mgrs}{orientation}{edition}'
@@ -256,8 +277,10 @@ def pdf(path,g,scale,lat,lon,service,image=None,attribution=None,grid=True,sourc
     credit=(attribution or REMOTE_CREDITS.get(service,'Map imagery')) if image else 'No geographic imagery.'
     credit_text='Print actual size (100%). '+credit
     credit_top=footer_top-len(lines)*2.7
-    draw_attribution(c, credit_text, credit_top, w, bool(image))
-    c.line((pw-110)*mm,4*mm,(pw-10)*mm,4*mm);c.drawRightString((pw-10)*mm,5*mm,'100 mm')
+    draw_attribution(c, credit_text, credit_top, w, bool(image), qr=bool(image))
+    right = pw-24 if image else pw-10
+    c.line((right-100)*mm,4*mm,right*mm,4*mm);c.drawRightString(right*mm,5*mm,'100 mm')
+    if image:draw_gps_qr(c,g)
     c.save()
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--lat',type=float,default=54.6872);p.add_argument('--lon',type=float,default=25.2797);p.add_argument('--paper',choices=['A4','A3'],default='A4');p.add_argument('--landscape',action='store_true');p.add_argument('--scale',type=int,choices=[10000,25000,50000],default=25000);p.add_argument('--layer',choices=SERVICES,default='topo');p.add_argument('--calibration',action='store_true');p.add_argument('--output',default='map.pdf');a=p.parse_args();g=geometry(a.lat,a.lon,a.paper,a.landscape,a.scale);pdf(a.output,g,a.scale,a.lat,a.lon,a.layer,None if a.calibration else mosaic(g,a.layer))

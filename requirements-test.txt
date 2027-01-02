@@ -6,3 +6,6 @@ mgrs==1.7.1
 httpx2==2.18.4
 httpcore2==2.18.4
 truststore==0.10.5
+
+# Independent QR decoding for export regression tests.
+zxing-cpp==3.2.3
