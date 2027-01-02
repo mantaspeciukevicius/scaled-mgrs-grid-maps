@@ -1,6 +1,6 @@
 const cacheName = 'mgrs-gps2-__GPS_REVISION__';
 const revision = '__GPS_REVISION__';
-const assets = ['/gps2/', '/static/gps2.js', '/static/gps2.css', '/static/gps-projection.js'];
+const assets = ['/gps2/', '/static/gps2.js', '/static/gps2.css', '/static/gps-projection.js', '/static/gps2-qr-library.js', '/static/gps2-qr.js'];
 const versioned = path => path === '/gps2/' ? path : path + '?v=' + revision;
 
 self.addEventListener('install', event => {

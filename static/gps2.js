@@ -196,7 +196,7 @@
             // An offline launch must not wait for a network update check.
             navigator.serviceWorker.register('/gps2/sw.js').catch(() => {});
         }
-        const assets = ['/gps2/', '/static/gps2.js', '/static/gps2.css', '/static/gps-projection.js'];
+        const assets = ['/gps2/', '/static/gps2.js', '/static/gps2.css', '/static/gps-projection.js', '/static/gps2-qr-library.js', '/static/gps2-qr.js'];
         for (const name of (await caches.keys()).filter(key => key.startsWith('mgrs-gps2-'))) {
             const cache = await caches.open(name);
             if ((await Promise.all(assets.map(path => cache.match(path === '/gps2/' ? path : document.querySelector(`[src^="${path}"], [href^="${path}"]`)?.getAttribute('src') || document.querySelector(`[href^="${path}"]`)?.getAttribute('href') || path)))).every(Boolean)) return true;
